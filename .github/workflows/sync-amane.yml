@@ -2,8 +2,8 @@ name: Sync Amane source
 
 on:
   schedule:
-    # 每天 UTC 18:00，即北京时间次日凌晨 02:00
-    - cron: '0 18 * * *'
+    # 每 6 小时执行，北京时间 02:17、08:17、14:17、20:17。
+    - cron: '17 0,6,12,18 * * *'
   workflow_dispatch:
 
 permissions: {}
