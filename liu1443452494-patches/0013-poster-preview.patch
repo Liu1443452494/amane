@@ -1,8 +1,8 @@
 diff --git a/docs/dev/frontend.md b/docs/dev/frontend.md
-index e791fc0a7bc6c950e4555cfd2bb043eafbf86639..faa35646e34db9a0985669992a7e855e32d12251 100644
+index bba9af1f086d46abc65d5d0cd0ed03090119db8b..419672c6e4790901b252ec3cfded44a352bf59af 100644
 --- a/docs/dev/frontend.md
 +++ b/docs/dev/frontend.md
-@@ -77,6 +77,8 @@ Settings、任务提交、定时创建、metadata 编辑共用 `components/schem
+@@ -87,6 +87,8 @@ Settings、任务提交、定时创建、metadata 编辑共用 `components/schem
 
  ## 实时与状态
 
@@ -74,10 +74,10 @@ index 0000000000000000000000000000000000000000..0a6ea4c2ce613cdc3d9e06a4062dc029
 +  );
 +}
 diff --git a/web/src/i18n/locales/en/metadata.json b/web/src/i18n/locales/en/metadata.json
-index a77a45fbbc195cd31259c2ddfe5090c1645a3ea3..de18db106369e0abbf031ea66b5381c91b093160 100644
+index 68720080ce50698afdcdd620d424445e44cd2179..49a8494fd9ff8665e9e00789e9fa91fa2ec94cc9 100644
 --- a/web/src/i18n/locales/en/metadata.json
 +++ b/web/src/i18n/locales/en/metadata.json
-@@ -150,6 +150,10 @@
+@@ -161,6 +161,10 @@
      "playbackClose": "Close",
      "playbackMuted": "Muted",
      "commentSeek": "Seek to {{time}}",
@@ -89,10 +89,10 @@ index a77a45fbbc195cd31259c2ddfe5090c1645a3ea3..de18db106369e0abbf031ea66b5381c9
        "action": "Crop poster",
        "title": "Crop poster",
 diff --git a/web/src/i18n/locales/zh-CN/metadata.json b/web/src/i18n/locales/zh-CN/metadata.json
-index a83ed3c816d3d4f07faca810facc922c1eb839e6..83fb50dbee616b956d1b3ead0f686dd0e1aebc49 100644
+index cdea48b48d352fff130ddeb57d77ba8597412dd0..059f1dc1ab66660001512c968b65afd98f387f48 100644
 --- a/web/src/i18n/locales/zh-CN/metadata.json
 +++ b/web/src/i18n/locales/zh-CN/metadata.json
-@@ -147,6 +147,10 @@
+@@ -158,6 +158,10 @@
      "playbackClose": "关闭",
      "playbackMuted": "静音",
      "commentSeek": "跳转到 {{time}}",
@@ -104,13 +104,13 @@ index a83ed3c816d3d4f07faca810facc922c1eb839e6..83fb50dbee616b956d1b3ead0f686dd0
        "action": "裁切海报",
        "title": "裁切海报",
 diff --git a/web/src/routes/meta.$metadataId.tsx b/web/src/routes/meta.$metadataId.tsx
-index 13cb22bfd69206e48bffa80b8ac17a4a7056a620..9af00dd7a7339693642f20ece16f64a6bf6251cb 100644
+index 0c7a7ad8e3bc84cd3fbdac029cffcf8297ecb5ea..52ec1554c611368f3001c5b5e64fe0c99e5e81ca 100644
 --- a/web/src/routes/meta.$metadataId.tsx
 +++ b/web/src/routes/meta.$metadataId.tsx
-@@ -57,14 +57,13 @@ import {
- import { getMetadataSchema } from "@/client/sdk.gen";
+@@ -60,14 +60,13 @@ import { getMetadataSchema } from "@/client/sdk.gen";
  import type { MetadataField, MetadataResponse } from "@/client/types.gen";
  import { FacetBadge } from "@/components/media/facet-badge";
+ import { FavoriteStarButton } from "@/components/media/favorite-star";
 -import { ProcessingLogButton } from "@/components/media/liu1443452494-processing-log";
 +import { DetailActions } from "@/components/media/liu1443452494-detail-actions";
  import { LockChip, LockToggle, type LockProps } from "@/components/media/field-lock";
@@ -123,7 +123,7 @@ index 13cb22bfd69206e48bffa80b8ac17a4a7056a620..9af00dd7a7339693642f20ece16f64a6
  import { MergeDialog } from "@/components/metadata/merge-dialog";
  import { type JSONSchemaObject, resolveSchema } from "@/components/schema-form/schema";
  import { SchemaForm } from "@/components/schema-form/schema-form";
-@@ -788,7 +787,6 @@ function TitleDetailPage() {
+@@ -819,7 +818,6 @@ function TitleDetailPage() {
            )}
 
            <Group gap="xs" pt="xs">
@@ -131,7 +131,7 @@ index 13cb22bfd69206e48bffa80b8ac17a4a7056a620..9af00dd7a7339693642f20ece16f64a6
              <Menu shadow="md" position="bottom-start">
                <Menu.Target>
                  <Button
-@@ -833,12 +831,6 @@ function TitleDetailPage() {
+@@ -864,12 +862,6 @@ function TitleDetailPage() {
              >
                {t("common:actions.edit")}
              </Button>
@@ -144,7 +144,7 @@ index 13cb22bfd69206e48bffa80b8ac17a4a7056a620..9af00dd7a7339693642f20ece16f64a6
              <Menu shadow="md" position="bottom-start">
                <Menu.Target>
                  <Button
-@@ -902,47 +894,55 @@ function TitleDetailPage() {
+@@ -933,59 +925,67 @@ function TitleDetailPage() {
 
        {/* 宽屏下并排, 窄屏落回上下叠放; 各自保持自然高度, 拉平会把空白挪进较短的一栏. */}
        <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md" style={{ alignItems: "start" }}>
@@ -164,7 +164,19 @@ index 13cb22bfd69206e48bffa80b8ac17a4a7056a620..9af00dd7a7339693642f20ece16f64a6
 -                    <Text size="sm" truncate="end" ff="monospace">
 -                      {f.path}
 -                    </Text>
--                    <FilePhaseBadges phase={f} />
+-                    <Group gap={4}>
+-                      <Badge
+-                        size="xs"
+-                        variant="light"
+-                        color="lime"
+-                        c="var(--mantine-color-text)"
+-                        leftSection={<IconFileInfo size={10} aria-hidden />}
+-                        title={t("library:columns.size")}
+-                      >
+-                        {formatFileSize(f.size)}
+-                      </Badge>
+-                      <FilePhaseBadges phase={f} variant="light" />
+-                    </Group>
 -                  </Stack>
 -                  <Badge size="sm" variant="light">
 -                    {f.status}
@@ -206,7 +218,19 @@ index 13cb22bfd69206e48bffa80b8ac17a4a7056a620..9af00dd7a7339693642f20ece16f64a6
 +                      <Text size="sm" truncate="end" ff="monospace">
 +                        {f.path}
 +                      </Text>
-+                      <FilePhaseBadges phase={f} />
++                      <Group gap={4}>
++                        <Badge
++                          size="xs"
++                          variant="light"
++                          color="lime"
++                          c="var(--mantine-color-text)"
++                          leftSection={<IconFileInfo size={10} aria-hidden />}
++                          title={t("library:columns.size")}
++                        >
++                          {formatFileSize(f.size)}
++                        </Badge>
++                        <FilePhaseBadges phase={f} variant="light" />
++                      </Group>
 +                    </Stack>
 +                    <Badge size="sm" variant="light">
 +                      {f.status}

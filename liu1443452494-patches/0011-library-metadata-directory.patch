@@ -1,8 +1,8 @@
 diff --git a/docs/dev/frontend.md b/docs/dev/frontend.md
-index dce2cc47136c6b7385ee541bbd13020304517a46..873328c67806b6892380a0b693701c3ee7d21c49 100644
+index 6951aa2ef8f2472ff387e2a9ce18aa42033e06f6..fe9ff1dfd2944c1f5330c077f4565e992a9affb7 100644
 --- a/docs/dev/frontend.md
 +++ b/docs/dev/frontend.md
-@@ -71,6 +71,8 @@ Settings、任务提交、定时创建、metadata 编辑共用 `components/schem
+@@ -77,6 +77,8 @@ Settings、任务提交、定时创建、metadata 编辑共用 `components/schem
  
  `SchemaForm` 双模式 `patch` (dirty 门控, 只提交 diff) / `create` (完整值); dirty 保存条用 `affix` 固定于视口底, 编辑弹窗里必须抬到 Modal 之上. 空值编码统一经 `schema-form/encode.ts` (按 Create / 列 schema 判空), `x-frozen-keys` 必须保留全部 key; 不允许对着 PATCH partial schema 编码, 手写 Library / Feed 表单经同一个编码器出 body. 任务与定时提交用 `DiscriminatedSchemaForm`; 短枚举共用 `EnumToggle`, 定时 cron 用 `CronPicker` (产出 5-field, 与后端 croniter 一致).
  
@@ -12,10 +12,10 @@ index dce2cc47136c6b7385ee541bbd13020304517a46..873328c67806b6892380a0b693701c3e
  
  `/` 的实现边界见 [agent.md](agent.md). 前端四点: 对话经 AG-UI (`@ag-ui/client` + `@assistant-ui/react-ag-ui`), 不经 hey-api 也不经 `/ws`, 且 `@ag-ui/client` 必须停留在 0.0.x —— react-ag-ui 的 peer 依赖为 `^0.0.59`, 1.x 调整了 `Message` 内容部件的类型, 与之不兼容; 请求统一经由 `lib/api-token.ts` 的 `apiFetch` (纯透传, 只把 401 转成登录门); 读 assistant-ui 线程状态的 hook (`useAuiState` / `useAgUi*`) 须在 `AssistantRuntimeProvider` 之内 — 持有 provider 的那个组件读不到, 要另起子组件; 展示只认回放行 — `lib/agent/trace.ts::foldTrace` 的产物直接渲染, 本页发起的回合也跟随 `.../agui/events` (从 `after_seq` 接上, 回合未收尾时重开), 运行时的消息虽同步同一份 fold 但不参与渲染, 因此直播与刷新同形, 决不允许另建一份消息状态.
 diff --git a/web/src/components/library/library-form.tsx b/web/src/components/library/library-form.tsx
-index 8c1a8ae57fcb54fa40e0cdf58ad3d2c3c0513a2a..2e67e5fc3e904cae0633acd4bd870a1e00d34435 100644
+index 03c83719f36f39165325e1f3b1e05c8a763b068d..70116637c6b94b9145efc40484043c644f6bc02e 100644
 --- a/web/src/components/library/library-form.tsx
 +++ b/web/src/components/library/library-form.tsx
-@@ -42,6 +42,11 @@ import {
+@@ -43,6 +43,11 @@ import {
    LINK_MODES,
  } from "@/lib/exhaustive-maps";
  import classes from "./library-form.module.css";
@@ -27,7 +27,7 @@ index 8c1a8ae57fcb54fa40e0cdf58ad3d2c3c0513a2a..2e67e5fc3e904cae0633acd4bd870a1e
  import { templateCatalogFromPlaceholders } from "./template-highlight";
  import { TemplateInput } from "./template-input";
  
-@@ -101,6 +106,7 @@ export interface LibraryFormState {
+@@ -102,6 +107,7 @@ export interface LibraryFormState {
    min_file_size: number;
    subtitle_extensions: string;
    video_template: string;
@@ -35,7 +35,7 @@ index 8c1a8ae57fcb54fa40e0cdf58ad3d2c3c0513a2a..2e67e5fc3e904cae0633acd4bd870a1e
    thumb_template: string;
    poster_template: string;
    fanart_template: string;
-@@ -136,6 +142,7 @@ export function emptyLibraryForm(schema?: PathTemplateSchemaResponse | null): Li
+@@ -137,6 +143,7 @@ export function emptyLibraryForm(schema?: PathTemplateSchemaResponse | null): Li
        schema?.subtitle_extensions_default ?? [".srt", ".ass", ".ssa", ".vtt", ".sub"]
      ).join(", "),
      video_template: schema?.video_default ?? "{studio}/{number}/{number}[-CD{cd?}][-{sub?}].{ext}",
@@ -43,7 +43,7 @@ index 8c1a8ae57fcb54fa40e0cdf58ad3d2c3c0513a2a..2e67e5fc3e904cae0633acd4bd870a1e
      thumb_template: defaults?.thumb_template ?? "",
      poster_template: defaults?.poster_template ?? "",
      fanart_template: defaults?.fanart_template ?? "",
-@@ -152,7 +159,10 @@ export function emptyLibraryForm(schema?: PathTemplateSchemaResponse | null): Li
+@@ -153,7 +160,10 @@ export function emptyLibraryForm(schema?: PathTemplateSchemaResponse | null): Li
    };
  }
  
@@ -55,7 +55,7 @@ index 8c1a8ae57fcb54fa40e0cdf58ad3d2c3c0513a2a..2e67e5fc3e904cae0633acd4bd870a1e
    return {
      name: lib.name,
      path: lib.path,
-@@ -169,14 +179,8 @@ export function libraryFormFromResponse(lib: LibraryResponse): LibraryFormState
+@@ -170,14 +180,8 @@ export function libraryFormFromResponse(lib: LibraryResponse): LibraryFormState
      min_file_size: lib.min_file_size ?? 0,
      subtitle_extensions: lib.subtitle_extensions?.join(", ") ?? "",
      video_template: lib.video_template,
@@ -71,7 +71,7 @@ index 8c1a8ae57fcb54fa40e0cdf58ad3d2c3c0513a2a..2e67e5fc3e904cae0633acd4bd870a1e
      automation: lib.automation,
      auto_organize: lib.auto_organize,
      ingest: lib.ingest,
-@@ -200,7 +204,10 @@ export function parseBlacklistPatterns(s: string): string[] {
+@@ -201,7 +205,10 @@ export function parseBlacklistPatterns(s: string): string[] {
      .filter(Boolean);
  }
  
@@ -83,7 +83,7 @@ index 8c1a8ae57fcb54fa40e0cdf58ad3d2c3c0513a2a..2e67e5fc3e904cae0633acd4bd870a1e
    return {
      name: form.name.trim(),
      path: form.path.trim(),
-@@ -217,14 +224,8 @@ function libraryFormValues(form: LibraryFormState): Record<string, unknown> {
+@@ -218,14 +225,8 @@ function libraryFormValues(form: LibraryFormState): Record<string, unknown> {
      min_file_size: form.min_file_size,
      subtitle_extensions: parseLibraryPatterns(form.subtitle_extensions),
      video_template: form.video_template.trim(),
@@ -99,7 +99,7 @@ index 8c1a8ae57fcb54fa40e0cdf58ad3d2c3c0513a2a..2e67e5fc3e904cae0633acd4bd870a1e
      automation: form.automation,
      auto_organize: form.auto_organize,
      ingest: form.ingest,
-@@ -233,18 +234,27 @@ function libraryFormValues(form: LibraryFormState): Record<string, unknown> {
+@@ -234,18 +235,27 @@ function libraryFormValues(form: LibraryFormState): Record<string, unknown> {
  }
  
  /** 创建体: 空值按 LibraryCreateRequest schema 编码 (name 可空 → null; patterns → []). */
@@ -131,7 +131,7 @@ index 8c1a8ae57fcb54fa40e0cdf58ad3d2c3c0513a2a..2e67e5fc3e904cae0633acd4bd870a1e
  }
  
  const TPL_I18N = {
-@@ -525,25 +535,38 @@ export function LibraryFormFields({ value, onChange, showCreateOnly }: LibraryFo
+@@ -524,25 +534,38 @@ export function LibraryFormFields({ value, onChange, showCreateOnly }: LibraryFo
            <Accordion.Control>{t("advancedTemplates")}</Accordion.Control>
            <Accordion.Panel>
              <Stack gap="sm">
@@ -293,7 +293,7 @@ index 0000000000000000000000000000000000000000..377e9da8b6b1330be4b1d53f047cf700
 +  return result;
 +}
 diff --git a/web/src/i18n/locales/en/library.json b/web/src/i18n/locales/en/library.json
-index d1b359366d8d71fbeb9ea5a680c692f46b6ed0e6..099e6297c4823556963089cf54c115c8b9773161 100644
+index fc33723c41fad6226975aecb9ebb1f010b9bd9d5..d753fb88db9b314f7402b372c88d7f0fe5f4716c 100644
 --- a/web/src/i18n/locales/en/library.json
 +++ b/web/src/i18n/locales/en/library.json
 @@ -145,6 +145,10 @@
@@ -308,7 +308,7 @@ index d1b359366d8d71fbeb9ea5a680c692f46b6ed0e6..099e6297c4823556963089cf54c115c8
    "optionalTemplateDefault": "Default: {{default}}",
    "placeholders": {
 diff --git a/web/src/i18n/locales/zh-CN/library.json b/web/src/i18n/locales/zh-CN/library.json
-index 133e7186b56d0247c73a6bcb891329226dc5e328..629286218e852d9764b587347a00eb48aa1b0203 100644
+index 378a7ee054a8eb33a40a1238694f39f3d0ccd159..d0f3db2ae6e810e600a6f270c2baf0d6403c4f68 100644
 --- a/web/src/i18n/locales/zh-CN/library.json
 +++ b/web/src/i18n/locales/zh-CN/library.json
 @@ -143,6 +143,10 @@
@@ -323,7 +323,7 @@ index 133e7186b56d0247c73a6bcb891329226dc5e328..629286218e852d9764b587347a00eb48
    "optionalTemplateDefault": "默认: {{default}}",
    "placeholders": {
 diff --git a/web/src/routes/libraries.$libraryId.tsx b/web/src/routes/libraries.$libraryId.tsx
-index 1ccce8ca5c030bc7d365990a8d69760e209b2d1c..57d3f69f8487bd6441bfeea090c7e274c8aa9d9b 100644
+index 6a0cbca6bba41d16f0cc441dd0d3e1cce89be4d8..c929bb0a83a137b622ca601f2ed4db8ab380db73 100644
 --- a/web/src/routes/libraries.$libraryId.tsx
 +++ b/web/src/routes/libraries.$libraryId.tsx
 @@ -22,6 +22,7 @@ import { useMemo, useRef, useState } from "react";
@@ -345,7 +345,7 @@ index 1ccce8ca5c030bc7d365990a8d69760e209b2d1c..57d3f69f8487bd6441bfeea090c7e274
    const library = data?.items.find((lib) => lib.id === id);
  
    const [editOpen, setEditOpen] = useState(false);
-@@ -207,17 +212,32 @@ function LibraryDetailPage() {
+@@ -216,17 +221,32 @@ function LibraryDetailPage() {
      );
    }
  
@@ -385,7 +385,7 @@ index 1ccce8ca5c030bc7d365990a8d69760e209b2d1c..57d3f69f8487bd6441bfeea090c7e274
    }
  
    return (
-@@ -322,7 +342,7 @@ function LibraryDetailPage() {
+@@ -331,7 +351,7 @@ function LibraryDetailPage() {
            trailing={
              <LibraryActionButtons
                library={library}
@@ -395,7 +395,7 @@ index 1ccce8ca5c030bc7d365990a8d69760e209b2d1c..57d3f69f8487bd6441bfeea090c7e274
              />
            }
 diff --git a/web/src/routes/libraries.index.tsx b/web/src/routes/libraries.index.tsx
-index 59f2991efc3608abad1f664bd987d5ff0c8734c3..84ff173f6d93799375733b41c1b7bb64a74ac475 100644
+index da588464d4cde1db48169d3e2053fdbd3606e161..be93ec3ae6c37fc7ebe4dbc461ef8d83cb85eab7 100644
 --- a/web/src/routes/libraries.index.tsx
 +++ b/web/src/routes/libraries.index.tsx
 @@ -7,6 +7,7 @@ import { useState } from "react";
@@ -406,7 +406,7 @@ index 59f2991efc3608abad1f664bd987d5ff0c8734c3..84ff173f6d93799375733b41c1b7bb64
    listLibrariesOptions,
    listLibrariesQueryKey,
    updateLibraryMutation,
-@@ -73,6 +74,7 @@ function LibrariesPage() {
+@@ -81,6 +82,7 @@ function LibrariesPage() {
    const { t } = useTranslation(["library", "common"]);
    const queryClient = useQueryClient();
    const { data, isLoading } = useQuery(listLibrariesOptions());
@@ -414,10 +414,41 @@ index 59f2991efc3608abad1f664bd987d5ff0c8734c3..84ff173f6d93799375733b41c1b7bb64
  
    const [createOpen, setCreateOpen] = useState(false);
    const [createForm, setCreateForm] = useState<LibraryFormState>(emptyLibraryForm());
-@@ -110,18 +112,45 @@ function LibrariesPage() {
+@@ -118,37 +120,73 @@ function LibrariesPage() {
        }),
    });
  
+-  function openCreate(source?: LibraryResponse) {
+-    setCreateForm(
+-      source == null
+-        ? emptyLibraryForm()
+-        : {
+-            ...libraryFormFromResponse(source),
+-            name: source.name ? t("common:copyName", { name: source.name }) : "",
+-          },
+-    );
+-    setCreateOpen(true);
++  async function openCreate(source?: LibraryResponse): Promise<void> {
++    if (source == null) {
++      setCreateForm(emptyLibraryForm());
++      setCreateOpen(true);
++      return;
++    }
++    try {
++      const schema = await queryClient.ensureQueryData(getPathTemplateSchemaOptions());
++      setCreateForm({
++        ...libraryFormFromResponse(source, schema.optional_defaults),
++        name: source.name ? t("common:copyName", { name: source.name }) : "",
++      });
++      setCreateOpen(true);
++    } catch (err) {
++      notifications.show({
++        message: extractErrorMessage(err, t("common:toast.operationFailed")),
++        color: "red",
++      });
++    }
++  }
++
 +  async function openEdit(lib: LibraryResponse): Promise<void> {
 +    try {
 +      const schema = await queryClient.ensureQueryData(getPathTemplateSchemaOptions());
@@ -429,8 +460,8 @@ index 59f2991efc3608abad1f664bd987d5ff0c8734c3..84ff173f6d93799375733b41c1b7bb64
 +        color: "red",
 +      });
 +    }
-+  }
-+
+   }
+
    function submitCreate() {
 -    createMutation.mutate({
 -      body: libraryFormToCreateBody(createForm),
@@ -467,22 +498,28 @@ index 59f2991efc3608abad1f664bd987d5ff0c8734c3..84ff173f6d93799375733b41c1b7bb64
    }
  
    return (
-@@ -141,14 +170,7 @@ function LibrariesPage() {
- 
-       <Stack gap="sm">
-         {(data?.items ?? []).map((lib) => (
--          <LibraryCard
--            key={lib.id}
--            library={lib}
+     <Stack gap="md">
+       <Group justify="space-between">
+         <Title order={2}>{t("title")}</Title>
+-        <Button leftSection={<IconPlus size={16} />} onClick={() => openCreate()}>
++        <Button leftSection={<IconPlus size={16} />} onClick={() => void openCreate()}>
+           {t("common:actions.add")}
+         </Button>
+       </Group>
+@@ -164,11 +202,8 @@ function LibrariesPage() {
+           <LibraryCard
+             key={lib.id}
+             library={lib}
 -            onEdit={() => {
 -              setEditing(lib);
 -              setEditForm(libraryFormFromResponse(lib));
 -            }}
--          />
-+          <LibraryCard key={lib.id} library={lib} onEdit={() => void openEdit(lib)} />
+-            onCopyConfig={() => openCreate(lib)}
++            onEdit={() => void openEdit(lib)}
++            onCopyConfig={() => void openCreate(lib)}
+           />
          ))}
        </Stack>
- 
 diff --git a/web/tests/library-metadata-directory.test.mjs b/web/tests/library-metadata-directory.test.mjs
 new file mode 100644
 index 0000000000000000000000000000000000000000..ad487d3cb6afe57eee58672b0c6830a4c6fcf625

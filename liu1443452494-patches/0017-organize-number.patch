@@ -1,5 +1,5 @@
 diff --git a/docs/dev/data-model.md b/docs/dev/data-model.md
-index 1c55cf2c842c76a7c05d2b85d982037925d28faa..70e9616bba73d3520df8c86b65ebfe70043eb92e 100644
+index 200bbc45f3018c608f14f6b80b99507c5fc06787..909c7251c09e15bf60ac363f1b4d8da5c814b510 100644
 --- a/docs/dev/data-model.md
 +++ b/docs/dev/data-model.md
 @@ -27,6 +27,8 @@
@@ -8,14 +8,23 @@ index 1c55cf2c842c76a7c05d2b85d982037925d28faa..70e9616bba73d3520df8c86b65ebfe70
  
 +整理用番号覆盖路径、剧照文件名与 NFO 的番号部分, 原始 `Metadata.number` 继续承担刮削查询、唯一性与历史关联; 来源快照和 STRM 正文的身份字段不使用整理用番号. REST 编辑经 `src/amane/api/support/liu1443452494_organize_number.py::update_organize_number` 在库锁内记录旧产物再保存, 原番号不变使产物追踪跨改名继续有效; 执行边界见 [task-system.md](task-system.md#落盘执行).
 +
- 文件相位 (`mosaic` / `definition` 与中字的文件名标记列) 是 **path 的投影**, 落在 `MediaFile`: 创建与修改 path 时用同一次 `parse_file_info` 回填, 不纳入对外 PATCH; `cd` 只用于 ORGANIZE 分集配对, 不落库. `mosaic` 只写入文件名与目录整段词表命中的马赛克标记 (无码 / 破解 / 流出); 同一次解析命中多个标记时取破解, 其次流出, 再次无码. 中字是两个来源的并集: 文件名的中字标记 (`has_subtitle_in_name`, path 的投影) 与视频同目录存在库 `subtitle_extensions` 命中的字幕 (`has_external_subtitle`, 在登记 / 修改 path / 库扫描时各检查一次; 外挂字幕只在整理落盘时作为 `parse_file_info` 的入参并进 `FileInfo.has_subtitle`, 不改变入库的路径投影). 两者都不校验语言文字, 与 ORGANIZE 的字幕配对口径相同; 目录读取不到时按无字幕处理. 只删除字幕不会触发复查, 视频重新登记、更换 path 或所在库被扫描时才回退. 并集在 Python 是 `MediaFile.has_subtitle` (property), SQL 侧必须改用 `db/models.py::has_subtitle_predicate`, 两处口径必须一致.
+ 文件相位 (`mosaic` / `definition` 与中字的文件名标记列) 是 **path 的投影**, 落在 `MediaFile`: 登记与路径变更时解析, 不纳入对外 PATCH; 库扫描复核已有分辨率. `cd` 仅用于整理配对. `mosaic` 只写入文件名与目录整段词表命中的马赛克标记 (无码 / 破解 / 流出); 同一次解析命中多个标记时取破解, 其次流出, 再次无码. 中字是两个来源的并集: 文件名的中字标记 (`has_subtitle_in_name`, path 的投影) 与视频同目录**关联字幕**的命中 (`has_external_subtitle`, 在登记 / 修改 path / 库扫描时各检查一次; 外挂字幕只在整理落盘时作为 `parse_file_info` 的入参并进 `FileInfo.has_subtitle`, 不改变入库的路径投影). 关联口径见 `parsing/file_info.py::has_subtitle_in_dir`, 同目录其它影片的字幕不算命中; 不看字幕的语言与内容, 目录读取不到时按无字幕处理. 只删除字幕不会触发复查, 视频重新登记、更换 path 或所在库被扫描时才回退. 并集在 Python 是 `MediaFile.has_subtitle` (property), SQL 侧必须改用 `db/models.py::has_subtitle_predicate`, 两处口径必须一致.
  
  Metadata 列表与 `/media` 文件行的角标与筛选: 有码 / 无码取条目类型 (没有挂载文件也成立), 无码再并上「存在无码标记的文件」; 中字 / 分辨率 / 破解 / 流出按关联 EXISTS 或页级聚合 (`file_phase`) 判定, 任一挂载文件具备即亮, `definition` 取最高档; 布尔取值的口径见 [api.md](api.md). 文件行同样返回派生的 `censored` / `uncensored`: `censored` 取这一份文件的性质 (带无码标记的副本不算有码), `uncensored` 与列表筛选同口径, 未绑定条目的文件只看自身标记. VR 标识与 `GET /metadata` 的 `vr` 筛选不来自文件相位, 也不物化: 只依据 `Metadata.tags` 与 `parsing/file_info.py::VR_TAGS` 的整体相等判定, 番号不参与; Python 与 SQL 两侧共用同一份词表 (`db/models.py::metadata_vr_predicate`, 用法同 `has_subtitle_predicate`), 因此重命名 / 合并标签后判定立即变化, 无需回填. 代价是判定随 `tags` 的单源取值: 字段链首个非空站点不给 VR 标签的条目判为否.
+@@ -142,7 +144,7 @@ PATCH 三态: **省略键** = 不更新 (`exclude_unset`); **显式值** = 写
+
+ `Metadata` 上的 `actors` / `tags` / `directors` (JSON list) 与 `studio` / `publisher` / `series` (标量) **仍是刮削聚合、NFO、路径模板的真值来源**. 分类实体表 + 关联表是**查询投影**: `upsert_metadata` / `update_metadata` 写入后重建 (按 name get-or-create; list 字段带 `position` 保序, 值等于真值列表下标).
+
+-影片刮削在写入前经 `src/amane/liu1443452494_actor_mapping.py::map_actor_names` 读取数据目录的 `mapping_actor.xml`; 唯一匹配转换为标准名, 原名交给现有别名解析. 歧义与未匹配保留原始输入, raw 快照不变; 每次读取支持用户更新文件.
++影片刮削写入前经 `src/amane/liu1443452494_actor_mapping.py::map_actor_names` 每次读取数据目录的 `mapping_actor.xml`; XML 候选与标准名沿用出演者姓名归一, 唯一匹配后原名交给别名解析. 歧义或未匹配保留输入, raw 不变.
+
+ 自用刮削在 `src/amane/db/repos/metadata.py::MetadataRepoMixin.upsert_metadata` 启用 `enrich_tags`: 演员姓名归一后、分类规则与投影同步前, 经 `src/amane/liu1443452494_metadata_tags.py::build_metadata_tags` 将原始标签转简体并追加最终演员姓名. 标签锁定时跳过, 不转换演员姓名或修改 raw, 不依赖 LLM; 手动编辑不触发, 存量标签在下次刮削写入时更新. 通用简体固定使用外部 `zhconv 1.4.3` 的 `zh-hans`; 桌面打包必须收集其词表.
+
 diff --git a/docs/dev/database.md b/docs/dev/database.md
-index ff34d4698b540ee3eb1f2a03545bcfddd6c562ce..92c3ea0ea602d6ac57dc490d0eda9bc3a9967d03 100644
+index 2f169e40975c3e3234e16f373284b350cf564f60..471526bb0a3038923bcc2e7c5d1fa0ea0dd17a06 100644
 --- a/docs/dev/database.md
 +++ b/docs/dev/database.md
-@@ -44,7 +44,7 @@ r18 库由项目导入 / 管理但 schema 不受我们控制, **不能纳入 Ale
+@@ -45,7 +45,7 @@ r18 库由项目导入 / 管理但 schema 不受我们控制, **不能纳入 Ale
  3. **落后 head**: 先用 sqlite3 **online backup API** 写 `{db}.pre-migrate-{oldrev}-{utc}.bak` (含 WAL 一致快照; 同目录保留最近 5 份), 再升级.
  4. **迁移连接**单独 `autocommit=False` + Alembic `transactional_ddl=True`: 单次 revision 内 DDL 与 `alembic_version` 同事务, 失败则回滚, 避免「表已创建但版本未升」的半成品. 业务连接不修改事务模式, 仍只开 WAL + FK.
  
@@ -25,7 +34,7 @@ index ff34d4698b540ee3eb1f2a03545bcfddd6c562ce..92c3ea0ea602d6ac57dc490d0eda9bc3
  迁移内不允许文件系统 I/O 与其它无界等待: 整条链共用一个事务, 中止即整体回滚、重试仍从零开始, 而网盘挂载点上逐目录列举会把启动阻塞数分钟以上且没有可见进度. 需要遍历磁盘的回填由运行期承担 (如 `REFRESH` 库扫描). 迁移内也不允许中途 `commit()`: DDL 会随之提前落盘, 而 `alembic_version` 在 revision 返回后才推进, 失败后重跑报 `duplicate column name`.
  
 diff --git a/docs/dev/task-system.md b/docs/dev/task-system.md
-index f1e098133e8bb07026b8570eff4915f7d1f7f34a..d945e504c997568df28ce3a1fe9a278a9a096a14 100644
+index bc5e25c4ab7c895eaf549d3b03af4dac2281b877..6247a604c48a88a7c4f59df4cc8755210e8aa23f 100644
 --- a/docs/dev/task-system.md
 +++ b/docs/dev/task-system.md
 @@ -94,7 +94,7 @@ handler 之间复用的阶段逻辑, 不是一条可跳步的总管线:
@@ -38,10 +47,10 @@ index f1e098133e8bb07026b8570eff4915f7d1f7f34a..d945e504c997568df28ce3a1fe9a278a
  `execute_file_operations` 是落盘执行单元, 仅 ORGANIZE 经 `apply_file_operations` 调用. 不变量:
  
 diff --git a/src/amane/api/models/metadata.py b/src/amane/api/models/metadata.py
-index 95b679446078ceb41c501b809ca693eb11c1e778..3f347f76c222f30eb393ec4810daf9a2e5a69154 100644
+index aba9431e85d58ad63ba62dc1690d08ad00f0b29a..94f8e6148e37c63de3038538bcdd972194f39875 100644
 --- a/src/amane/api/models/metadata.py
 +++ b/src/amane/api/models/metadata.py
-@@ -33,6 +33,7 @@ class MetadataListItem(BaseModel):
+@@ -34,6 +34,7 @@ class MetadataListItem(BaseModel):
      id: int
      number: str
      content_type: ContentType
@@ -50,18 +59,18 @@ index 95b679446078ceb41c501b809ca693eb11c1e778..3f347f76c222f30eb393ec4810daf9a2
      actors: list[str] = []
      studio: str | None = None
 diff --git a/src/amane/api/routes/metadata.py b/src/amane/api/routes/metadata.py
-index 28fa596de0a001a89e068c01539aa2162b4edb49..48ef72a325d0d998b62eb4b86780c15257da8eff 100644
+index abdb15cb5f5ea0d5fbe273bb96026d410c44ddee..eeb38c823deb5f2e621a3704919c19b18d4bd391 100644
 --- a/src/amane/api/routes/metadata.py
 +++ b/src/amane/api/routes/metadata.py
-@@ -41,6 +41,7 @@ from ..models import (
-     UserTagResponse,
+@@ -43,6 +43,7 @@ from ..models import (
      to_media_file_response,
  )
+ from ..support.feature_tags import favorited_ids
 +from ..support.liu1443452494_organize_number import update_organize_number
  from ..support.metadata_filters import MetadataFilters, parse_metadata_filters, require_known_definition
  from .saved_queries import resolve_saved_query_id_subquery
  
-@@ -339,7 +340,9 @@ async def get_metadata(metadata_id: int, repo: RepoDep) -> MetadataDetailRespons
+@@ -388,7 +389,9 @@ async def get_metadata(metadata_id: int, repo: RepoDep, config: ConfigDep) -> Me
  
  
  @router.patch("/{metadata_id}")
@@ -72,7 +81,7 @@ index 28fa596de0a001a89e068c01539aa2162b4edb49..48ef72a325d0d998b62eb4b86780c152
      # exclude_unset 区分省略键与显式 null; 三态见 docs/dev/data-model.md.
      updates = cast("MetadataFields", req.model_dump(exclude_unset=True))
      if not updates:
-@@ -353,7 +356,11 @@ async def update_metadata(metadata_id: int, req: PartialMetadata, repo: RepoDep)
+@@ -402,7 +405,11 @@ async def update_metadata(metadata_id: int, req: PartialMetadata, repo: RepoDep)
              updates["release"] = normalized
          else:
              raise HTTPException(status_code=422, detail="发行日期必须为 YYYY-MM-DD")
@@ -213,6 +222,35 @@ index 0000000000000000000000000000000000000000..e5a3b45c9bdef9f430961db9bf08a529
 +
 +def downgrade() -> None:
 +    """档位名称合并不可逆，保留规范名称与人工保护状态。"""
+diff --git "a/src/amane/db/migrations/versions/36307968ef2f_\345\220\210\345\271\266\344\270\212\346\270\270\347\225\252\345\217\267\344\270\216\350\207\252\347\224\250\350\277\201\347\247\273.py" "b/src/amane/db/migrations/versions/36307968ef2f_\345\220\210\345\271\266\344\270\212\346\270\270\347\225\252\345\217\267\344\270\216\350\207\252\347\224\250\350\277\201\347\247\273.py"
+new file mode 100644
+index 0000000000000000000000000000000000000000..414df6e681af67a5c23278add589b4e0206c1522
+--- /dev/null
++++ "b/src/amane/db/migrations/versions/36307968ef2f_\345\220\210\345\271\266\344\270\212\346\270\270\347\225\252\345\217\267\344\270\216\350\207\252\347\224\250\350\277\201\347\247\273.py"
+@@ -0,0 +1,23 @@
++"""合并上游番号与自用迁移。
++
++迁移版本：36307968ef2f
++父版本：272fb8ced57b、dc04a8ae624e
++创建时间：2026-11-23 13:55:33.538453
++
++仅合并版本关系，结构与数据变更由父分支执行。
++"""
++
++from collections.abc import Sequence
++
++revision: str = "36307968ef2f"
++down_revision: tuple[str, str] = ("272fb8ced57b", "dc04a8ae624e")
++branch_labels: str | Sequence[str] | None = None
++depends_on: str | Sequence[str] | None = None
++
++
++def upgrade() -> None:
++    pass
++
++
++def downgrade() -> None:
++    pass
 diff --git "a/src/amane/db/migrations/versions/c4b12eeaee74_\345\242\236\345\212\240\345\275\261\347\211\207\346\225\264\347\220\206\347\224\250\347\225\252\345\217\267.py" "b/src/amane/db/migrations/versions/c4b12eeaee74_\345\242\236\345\212\240\345\275\261\347\211\207\346\225\264\347\220\206\347\224\250\347\225\252\345\217\267.py"
 new file mode 100644
 index 0000000000000000000000000000000000000000..c4608acbcfde61d9df164f042ce5dea58f75cf84
@@ -244,7 +282,7 @@ index 0000000000000000000000000000000000000000..c4608acbcfde61d9df164f042ce5dea5
 +def downgrade() -> None:
 +    op.drop_column("metadata", "organize_number")
 diff --git a/src/amane/db/models.py b/src/amane/db/models.py
-index 0dd169e8b69ea8d01823f20fc6c332998d4e57ab..c8a5e9ca15a612a11742947c1e9af75ed15fd25b 100644
+index 569fd50874e69eb7f5624137785fa75b0ebe56fc..3fe5cd3a4b4887f2d06d8272c02c9aba90734a11 100644
 --- a/src/amane/db/models.py
 +++ b/src/amane/db/models.py
 @@ -1,7 +1,8 @@
@@ -265,7 +303,7 @@ index 0dd169e8b69ea8d01823f20fc6c332998d4e57ab..c8a5e9ca15a612a11742947c1e9af75e
  from ..organize.path_templates import VIDEO_TEMPLATE_DEFAULT, ExtrafanartNameTemplate, PathTemplate
  from ..organize.strm_content import StrmContentTemplate
  from ..parsing import VR_TAGS, ContentType, Mosaic, MosaicNature, WatermarkMode, is_vr
-@@ -306,6 +308,11 @@ class Metadata(SQLModel, table=True):
+@@ -307,6 +309,11 @@ class Metadata(SQLModel, table=True):
      #: 番号类型; 只在条目创建时落定 (契约见 docs/dev/data-model.md), 不随挂载文件或后续刮削变化, 也不进对外 PATCH.
      content_type: ContentType = Field(default=ContentType.WESTERN, index=True)
  
@@ -278,10 +316,10 @@ index 0dd169e8b69ea8d01823f20fc6c332998d4e57ab..c8a5e9ca15a612a11742947c1e9af75e
      actors: list[str] = Field(default_factory=list, sa_column=Column(JSON))
      # studio/publisher/series 同时投影到目录表.
 diff --git a/src/amane/db/repo_types.py b/src/amane/db/repo_types.py
-index 8cbd2e24bf0a1a479b9d67cd97d7a9426d8a823b..d8f48fed7445779d734265b5d206264052e8bb5c 100644
+index 95e897a85a7c2e39e4669d444aa7805a8686a0fe..008eb6c0c848ed4cd7d452b620a5f5dd5bbd243f 100644
 --- a/src/amane/db/repo_types.py
 +++ b/src/amane/db/repo_types.py
-@@ -298,6 +298,7 @@ class ActorBrowseParams(BaseModel):
+@@ -353,6 +353,7 @@ class ActorBrowseParams(BaseModel):
  
  
  class MetadataFields(TypedDict, total=False):
@@ -290,7 +328,7 @@ index 8cbd2e24bf0a1a479b9d67cd97d7a9426d8a823b..d8f48fed7445779d734265b5d2062640
      actors: list[str]
      studio: str | None
 diff --git a/src/amane/db/repos/metadata.py b/src/amane/db/repos/metadata.py
-index 08ef15d9240a1d9956941451168f6e54d959cd4d..906ff89c8360eeaab0cc5e855c5177b3538f2c3f 100644
+index 07bea3407c3702de68322c15e0c32f742f3830c7..2d0909dca706788ce5d1cd0833430c2bd203aefe 100644
 --- a/src/amane/db/repos/metadata.py
 +++ b/src/amane/db/repos/metadata.py
 @@ -12,6 +12,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
@@ -301,7 +339,7 @@ index 08ef15d9240a1d9956941451168f6e54d959cd4d..906ff89c8360eeaab0cc5e855c5177b3
  from ...parsing import ContentType, Mosaic, infer_content_type
  from ...utils.collections import unique_ids
  from ...utils.text import normalize_long_text
-@@ -493,6 +494,8 @@ class MetadataRepoMixin(RepositoryMixinBase):
+@@ -534,6 +535,8 @@ class MetadataRepoMixin(RepositoryMixinBase):
              else:
                  metadata.locked_fields = _merge_auto_locks(updates, locked)
              # 显式赋值, 禁止 setattr; 字段集由 MetadataFields 与 Metadata 静态对齐.
@@ -311,10 +349,10 @@ index 08ef15d9240a1d9956941451168f6e54d959cd4d..906ff89c8360eeaab0cc5e855c5177b3
                  metadata.title = updates["title"]
              if "actors" in updates:
 diff --git a/src/amane/handlers/file.py b/src/amane/handlers/file.py
-index e84eb9f224c55ccbb3637eb59fee70a5904ef428..42618809d3edcf1677edad6f40823fdb0ebe6a98 100644
+index 49b3a2e8a4df7add74a26e3da853dfff17492196..68059ec3b1624aa559a14f12a5d994436e1258a3 100644
 --- a/src/amane/handlers/file.py
 +++ b/src/amane/handlers/file.py
-@@ -282,7 +282,11 @@ async def apply_file_operations(
+@@ -284,7 +284,11 @@ async def apply_file_operations(
          safe_dirs=safe_dirs,
          actor_genders=actor_genders,
      )
@@ -361,7 +399,7 @@ index 0000000000000000000000000000000000000000..8ea81922c7f4a44cb6d219e9f5d3829a
 +        raise ValueError("整理用番号过长，UTF-8 编码后不能超过 200 字节")
 +    return number
 diff --git a/src/amane/media/nfo.py b/src/amane/media/nfo.py
-index 2bace74a8387ba5888615b13f44a4b325b72bb91..022bcb44cd75928886b82eae4399ce54c9d6caed 100644
+index c0d3eafd4cef8e0b5af2be4ff41a602fe9e459ba..a5b2fb678fddba7c9f39af88698d9eaf335e0a9e 100644
 --- a/src/amane/media/nfo.py
 +++ b/src/amane/media/nfo.py
 @@ -73,10 +73,11 @@ async def write_nfo(metadata: Metadata, nfo_path: Path, *, file_info: FileInfo |
@@ -399,7 +437,7 @@ index 3d80b6048c4df1ca4f33452ec8a30983f99a385f..083d6c467091f1144878d1bf00e3d624
          ctx.apply_video(video_dest, base_path)
      else:
 diff --git a/src/amane/organize/watermark_outputs.py b/src/amane/organize/watermark_outputs.py
-index a3f9347c838fceaa8749320754adadd291d14c12..36f4bc4d5da3c5ce37376d3fe5912f164ae6bd4e 100644
+index a3f9347c838fceaa8749320754adadd291d14c12..8e02d11ad09279324f783244ef068813ec3b47ff 100644
 --- a/src/amane/organize/watermark_outputs.py
 +++ b/src/amane/organize/watermark_outputs.py
 @@ -16,7 +16,7 @@ from ..parsing import FileInfo, parse_file_info
@@ -455,6 +493,15 @@ index a3f9347c838fceaa8749320754adadd291d14c12..36f4bc4d5da3c5ce37376d3fe5912f16
          )
      # 独立元数据目录中的字幕不在视频旁边, 首次编辑时一并记录其位置.
      subtitle_dirs = {paths.nfo.parent, paths.link.parent if paths.link is not None else paths.nfo.parent}
+@@ -164,7 +179,7 @@ def capture_output_baseline(
+         if path_key(directory) != path_key(source.parent):
+             outputs.extend(
+                 OutputPath(kind="subtitle", path=path)
+-                for path in discover_subtitles.sync(directory / source.name, library.subtitle_extensions, file_info)
++                for path in discover_subtitles.sync(directory / source.name, library.subtitle_extensions)
+             )
+     snapshot.outputs = [stamp for output in outputs if (stamp := _stamp(output)) is not None]
+     return snapshot.model_dump_json()
 diff --git a/tests/api/test_liu1443452494_organize_number.py b/tests/api/test_liu1443452494_organize_number.py
 new file mode 100644
 index 0000000000000000000000000000000000000000..f9ae6c3cd94aa39fdb99e2e56e4213a06395f52f
@@ -621,12 +668,13 @@ index 2b143938fe114ac00bb2167a8618ed7c3e5d8256..5759ade8cd8150dc29128fa5b41f785c
  _ROUNDTRIP_IDS = ["media", "library", "schedule", "metadata", "feed"]
 diff --git a/tests/db/test_liu1443452494_organize_number_migration.py b/tests/db/test_liu1443452494_organize_number_migration.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..db3e762081331a5fd27dfb13d0bd47be433c6b75
+index 0000000000000000000000000000000000000000..de38e0e1cfe875a1c8923fa29b6550ae6045ae72
 --- /dev/null
 +++ b/tests/db/test_liu1443452494_organize_number_migration.py
-@@ -0,0 +1,246 @@
+@@ -0,0 +1,342 @@
 +"""整理用番号迁移保留原番号及其唯一约束。"""
 +
++import json
 +from pathlib import Path
 +
 +import pytest
@@ -690,6 +738,11 @@ index 0000000000000000000000000000000000000000..db3e762081331a5fd27dfb13d0bd47be
 +        (("272fb8ced57b",), True, True),
 +        (("dc04a8ae624e",), False, True),
 +        (("272fb8ced57b", "dc04a8ae624e"), True, True),
++        (("36307968ef2f",), True, True),
++        (("140a67ab3526",), False, True),
++        (("e23ae9ca4a36",), False, True),
++        (("36307968ef2f", "140a67ab3526"), True, True),
++        (("36307968ef2f", "e23ae9ca4a36"), True, True),
 +    ],
 +    ids=[
 +        "自用终点",
@@ -701,6 +754,11 @@ index 0000000000000000000000000000000000000000..db3e762081331a5fd27dfb13d0bd47be
 +        "分辨率合并自用",
 +        "番号回填上游",
 +        "番号回填与自用双终点",
++        "已发布自用一二二",
++        "下划线标记上游",
++        "评分归一上游",
++        "下划线标记与自用双终点",
++        "评分归一与自用双终点",
 +    ],
 +)
 +def test_startup_merges_extrafanart_and_custom_migrations(
@@ -800,6 +858,91 @@ index 0000000000000000000000000000000000000000..db3e762081331a5fd27dfb13d0bd47be
 +
 +
 +@pytest.mark.parametrize(
++    ("filename", "raw", "expected_mosaic", "expected_snapshot", "expected_score"),
++    [
++        (
++            "MIDV-123_LTX.mp4",
++            '{"javdb":{"score":4.0,"title":"来源原题"}}',
++            "CRACKED",
++            {"score": 4.0, "title": "来源原题", "score_max": 5.0},
++            8.0,
++        ),
++        (
++            "MIDV-123_LTX2.mp4",
++            '{"javdb":{"score":null}}',
++            "CENSORED",
++            {"score": None, "score_max": 5.0},
++            4.0,
++        ),
++        ("MIDV-123_ltx.mp4", "无效 JSON", "CRACKED", None, 4.0),
++    ],
++    ids=["有效标记与评分", "近似标记与缺失评分", "小写标记与损坏快照"],
++)
++def test_startup_updates_upstream_data_and_preserves_custom_fields(
++    tmp_path: Path,
++    filename: str,
++    raw: str,
++    expected_mosaic: str,
++    expected_snapshot: dict[str, object] | None,
++    expected_score: float,
++) -> None:
++    """已发布自用库补齐上游回填，保留人工水印、整理名称及产物记录。"""
++    path = tmp_path / "上游回填.db"
++    config = alembic_config(path)
++    command.upgrade(config, "36307968ef2f")
++    engine = create_engine(f"sqlite:///{path}")
++    saved_outputs = '{"version":1,"number":"MIDV-123","outputs":[]}'
++    preserved = text(
++        "SELECT m.number,m.title,m.organize_number,m.created_at,m.updated_at,"
++        "f.path,f.status,f.library_id,f.metadata_id,f.definition,f.has_subtitle_in_name,"
++        "f.has_external_subtitle,f.watermark_mode,f.watermark_subtitle,f.watermark_mosaic,"
++        "f.watermark_definition,f.watermark_definition_locked,f.organized_outputs,f.created_at,f.updated_at "
++        "FROM metadata AS m JOIN media_files AS f ON f.metadata_id=m.id"
++    )
++    try:
++        with engine.begin() as connection:
++            connection.execute(
++                text(
++                    "INSERT INTO metadata "
++                    "(id,number,title,content_type,organize_number,raw,scores,created_at,updated_at) "
++                    "VALUES (1,'MIDV-123','人工标题','CENSORED','MIDV-123 整理名称',:raw,:scores,"
++                    "'2026-11-23','2026-11-23')"
++                ),
++                {"raw": raw, "scores": '{"javdb":4.0}'},
++            )
++            connection.execute(
++                text(
++                    "INSERT INTO media_files "
++                    "(path,status,library_id,metadata_id,mosaic,definition,has_subtitle_in_name,"
++                    "has_external_subtitle,watermark_mode,watermark_subtitle,watermark_mosaic,"
++                    "watermark_definition,watermark_definition_locked,organized_outputs,created_at,updated_at) "
++                    "VALUES (:path,'SCRAPED',1,1,'CENSORED','4K',1,1,'MANUAL',0,'LEAKED',NULL,1,:outputs,"
++                    "'2026-11-23','2026-11-23')"
++                ),
++                {"path": f"/原目录/{filename}", "outputs": saved_outputs},
++            )
++            before = connection.execute(preserved).one()
++
++        backup = upgrade_sqlite_database(path)
++        assert backup is not None and backup.is_file()
++        with engine.connect() as connection:
++            assert connection.execute(preserved).one() == before
++            assert connection.execute(text("SELECT mosaic FROM media_files")).scalar_one() == expected_mosaic
++            snapshot, scores = connection.execute(text("SELECT raw,scores FROM metadata")).one()
++            if expected_snapshot is None:
++                assert snapshot == raw
++            else:
++                assert json.loads(snapshot) == {"javdb": expected_snapshot}
++            assert json.loads(scores) == {"javdb": expected_score}
++            assert connection.execute(text("SELECT version_num FROM alembic_version")).scalars().all() == [
++                "357cacedef56"
++            ]
++        assert upgrade_sqlite_database(path) is None
++    finally:
++        engine.dispose()
++
++
++@pytest.mark.parametrize(
 +    ("number", "expected_type", "expected_mosaic"),
 +    [
 +        ("MXX-13", "UNCENSORED", None),
@@ -872,7 +1015,7 @@ index 0000000000000000000000000000000000000000..db3e762081331a5fd27dfb13d0bd47be
 +    finally:
 +        engine.dispose()
 diff --git a/tests/db/test_liu1443452494_watermark_migration.py b/tests/db/test_liu1443452494_watermark_migration.py
-index b2eab74aa4dde0b00e7268b0a776fac2eb8d6a9e..36c9ca777ce8070faee2d8acf731ba0dbf724449 100644
+index b2eab74aa4dde0b00e7268b0a776fac2eb8d6a9e..0e300d002f2a834fe1b6076c3cb3f05c6fd6548a 100644
 --- a/tests/db/test_liu1443452494_watermark_migration.py
 +++ b/tests/db/test_liu1443452494_watermark_migration.py
 @@ -15,6 +15,86 @@ from amane.parsing import ContentType, Mosaic, MosaicNature, WatermarkMode
@@ -962,6 +1105,18 @@ index b2eab74aa4dde0b00e7268b0a776fac2eb8d6a9e..36c9ca777ce8070faee2d8acf731ba0d
  def test_watermark_migration_preserves_existing_media(tmp_path: Path) -> None:
      config = alembic_config(tmp_path / "迁移.db")
      command.upgrade(config, "9054ebacea29")
+@@ -52,8 +132,10 @@ def test_watermark_migration_preserves_existing_media(tmp_path: Path) -> None:
+         ("2016f33e04dd", Mosaic.UNCENSORED, True),
+         ("56fe451426ef", Mosaic.CRACKED, False),
+         ("610da6db7500", Mosaic.CRACKED, True),
++        ("36307968ef2f", Mosaic.CRACKED, True),
++        ("e23ae9ca4a36", Mosaic.CRACKED, False),
+     ],
+-    ids=["旧上游", "路径升级上游", "旧自用", "清理任务上游", "水印合并版"],
++    ids=["旧上游", "路径升级上游", "旧自用", "清理任务上游", "水印合并版", "已发布自用一二二", "评分归一上游"],
+ )
+ def test_watermark_migration_merges_upgrade_paths(
+     tmp_path: Path, starting_revision: str, initial_mosaic: Mosaic, has_watermarks: bool
 diff --git a/tests/handlers/test_liu1443452494_library_jpeg.py b/tests/handlers/test_liu1443452494_library_jpeg.py
 index 49675ebc8d7293aea703319772a77b3ffd8206cb..40a5e634f299555e265ce71230c503fcd68b8fa3 100644
 --- a/tests/handlers/test_liu1443452494_library_jpeg.py
@@ -1389,10 +1544,10 @@ index 4fd4718ce212c7aca92f7b9fd705478308644584..5f1d923ea8a98bec7df0889ab67fc656
 +    expected = {"1.jpg", "SSIS-345-1.jpeg"} if ownership == "same_file" else set()
 +    assert {output.path.name for output in previous.outputs if output.kind == "extrafanart"} == expected
 diff --git a/web/src/i18n/locales/en/metadata.json b/web/src/i18n/locales/en/metadata.json
-index da6e65f0ab2e78e23c02b477b67a4617c20fd10b..0c3adc82743f60780642e0774aa0d6285ee46b2e 100644
+index 37e9882e4ac7a6543e47ee1ce9d4ea41cc52576d..1ee9e1fc8f8a35b132d844c15b700c88edd64084 100644
 --- a/web/src/i18n/locales/en/metadata.json
 +++ b/web/src/i18n/locales/en/metadata.json
-@@ -327,6 +327,10 @@
+@@ -345,6 +345,10 @@
    "confirmDelete": "Delete film #{{id}}? This cannot be undone",
    "empty": "No films",
    "editor": {
@@ -1404,10 +1559,10 @@ index da6e65f0ab2e78e23c02b477b67a4617c20fd10b..0c3adc82743f60780642e0774aa0d628
        "label": "Title"
      },
 diff --git a/web/src/i18n/locales/zh-CN/metadata.json b/web/src/i18n/locales/zh-CN/metadata.json
-index 139e07797b6a443dc0294c5ddb2c4a48411462bd..6225cd6a1cc3d67cc1bd69669e3aea2a3061d369 100644
+index 3e165e3e9238c4598f7dbfd00751fff9abc743b9..d300669ebcfe6a7e178c9111f958c7a1e7c8a686 100644
 --- a/web/src/i18n/locales/zh-CN/metadata.json
 +++ b/web/src/i18n/locales/zh-CN/metadata.json
-@@ -308,6 +308,10 @@
+@@ -326,6 +326,10 @@
    "confirmDelete": "确定删除影片 #{{id}}？此操作不可撤销",
    "empty": "暂无影片记录",
    "editor": {
@@ -1418,32 +1573,3 @@ index 139e07797b6a443dc0294c5ddb2c4a48411462bd..6225cd6a1cc3d67cc1bd69669e3aea2a
      "title": {
        "label": "标题"
      },
-diff --git a/src/amane/db/migrations/versions/36307968ef2f_合并上游番号与自用迁移.py b/src/amane/db/migrations/versions/36307968ef2f_合并上游番号与自用迁移.py
-new file mode 100644
-index 0000000000000000000000000000000000000000..414df6e681af67a5c23278add589b4e0206c1522
---- /dev/null
-+++ b/src/amane/db/migrations/versions/36307968ef2f_合并上游番号与自用迁移.py
-@@ -0,0 +1,23 @@
-+"""合并上游番号与自用迁移。
-+
-+迁移版本：36307968ef2f
-+父版本：272fb8ced57b、dc04a8ae624e
-+创建时间：2026-11-23 13:55:33.538453
-+
-+仅合并版本关系，结构与数据变更由父分支执行。
-+"""
-+
-+from collections.abc import Sequence
-+
-+revision: str = "36307968ef2f"
-+down_revision: tuple[str, str] = ("272fb8ced57b", "dc04a8ae624e")
-+branch_labels: str | Sequence[str] | None = None
-+depends_on: str | Sequence[str] | None = None
-+
-+
-+def upgrade() -> None:
-+    pass
-+
-+
-+def downgrade() -> None:
-+    pass

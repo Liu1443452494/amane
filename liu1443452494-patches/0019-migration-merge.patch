@@ -1,0 +1,38 @@
+diff --git a/docs/dev/database.md b/docs/dev/database.md
+index 471526bb0a3038923bcc2e7c5d1fa0ea0dd17a06..74e1dd882432372e4e424fb5fd5648d9c56ed0f1 100644
+--- a/docs/dev/database.md
++++ b/docs/dev/database.md
+@@ -45,7 +45,7 @@ r18 库由项目导入 / 管理但 schema 不受我们控制, **不能纳入 Ale
+ 3. **落后 head**: 先用 sqlite3 **online backup API** 写 `{db}.pre-migrate-{oldrev}-{utc}.bak` (含 WAL 一致快照; 同目录保留最近 5 份), 再升级.
+ 4. **迁移连接**单独 `autocommit=False` + Alembic `transactional_ddl=True`: 单次 revision 内 DDL 与 `alembic_version` 同事务, 失败则回滚, 避免「表已创建但版本未升」的半成品. 业务连接不修改事务模式, 仍只开 WAL + FK.
+
+-自用与上游迁移经 `src/amane/db/migrations/versions/36307968ef2f_合并上游番号与自用迁移.py::down_revision` 合并; 已发布父版本不变, 启动补齐分支, 保留人工覆盖、清空状态与整理记录.
++自用与上游迁移经 `src/amane/db/migrations/versions/357cacedef56_合并上游评分与自用迁移.py::down_revision` 合并; 已发布版本关系不变, 升级保留人工覆盖、清空状态与整理记录.
+
+ 迁移内不允许文件系统 I/O 与其它无界等待: 整条链共用一个事务, 中止即整体回滚、重试仍从零开始, 而网盘挂载点上逐目录列举会把启动阻塞数分钟以上且没有可见进度. 需要遍历磁盘的回填由运行期承担 (如 `REFRESH` 库扫描). 迁移内也不允许中途 `commit()`: DDL 会随之提前落盘, 而 `alembic_version` 在 revision 返回后才推进, 失败后重跑报 `duplicate column name`.
+
+diff --git "a/src/amane/db/migrations/versions/357cacedef56_\345\220\210\345\271\266\344\270\212\346\270\270\350\257\204\345\210\206\344\270\216\350\207\252\347\224\250\350\277\201\347\247\273.py" "b/src/amane/db/migrations/versions/357cacedef56_\345\220\210\345\271\266\344\270\212\346\270\270\350\257\204\345\210\206\344\270\216\350\207\252\347\224\250\350\277\201\347\247\273.py"
+new file mode 100644
+index 0000000000000000000000000000000000000000..5ee0859ded6f33b179de64a600701930995082f9
+--- /dev/null
++++ "b/src/amane/db/migrations/versions/357cacedef56_\345\220\210\345\271\266\344\270\212\346\270\270\350\257\204\345\210\206\344\270\216\350\207\252\347\224\250\350\277\201\347\247\273.py"
+@@ -0,0 +1,19 @@
++"""合并上游评分与自用迁移。
++
++仅合并版本关系，结构与数据变更由父分支执行。
++"""
++
++from collections.abc import Sequence
++
++revision: str = "357cacedef56"
++down_revision: tuple[str, str] = ("36307968ef2f", "e23ae9ca4a36")
++branch_labels: str | Sequence[str] | None = None
++depends_on: str | Sequence[str] | None = None
++
++
++def upgrade() -> None:
++    pass
++
++
++def downgrade() -> None:
++    pass

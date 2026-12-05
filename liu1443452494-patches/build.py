@@ -60,7 +60,6 @@ def prepare(root: Path, directory: Path, version: str) -> None:
         "0003-actresses.patch",
         "0004-actor-mapping.patch",
         "0005-metadata-tags.patch",
-        "0006-actor-delete.patch",
         "0007-image-quality.patch",
         "0008-processing-log.patch",
         "0009-matching.patch",
@@ -73,6 +72,7 @@ def prepare(root: Path, directory: Path, version: str) -> None:
         "0016-western-full-cover-poster.patch",
         "0017-organize-number.patch",
         "0018-emby-actors.patch",
+        "0019-migration-merge.patch",
     )
     actual = {path.name for path in directory.glob("*.patch")}
     if actual != set(patches):
@@ -135,6 +135,8 @@ def run_tests(root: Path) -> None:
         "tests/db/test_liu1443452494_watermark_migration.py",
         "tests/db/test_liu1443452494_organize_number_migration.py",
         "tests/db/test_drop_retired_trash_tasks_migration.py",
+        "tests/db/test_sqlite_migrate_safety.py",
+        "tests/db/test_write_queue.py",
         "tests/api/test_config_routes.py::TestConfigHttp::test_get_patch_schema",
         "tests/api/test_liu1443452494_organize_number.py",
         "tests/api/test_metadata.py",
@@ -180,7 +182,6 @@ def run_tests(root: Path) -> None:
         "tests/organize/test_path_templates.py::test_actress_directory_long_names",
         "tests/organize/test_path_templates.py::test_actress_directory_shared_context",
         "tests/handlers/test_liu1443452494_actor_mapping.py",
-        "tests/handlers/test_liu1443452494_actor_delete.py",
         "tests/handlers/test_liu1443452494_image_quality.py",
         "tests/handlers/test_scraper.py",
         "tests/handlers/test_auto_organize.py",
@@ -197,7 +198,14 @@ def run_tests(root: Path) -> None:
     if result.returncode:
         raise BuildError("补丁相关逻辑测试失败，已停止构建")
     frontend = subprocess.run(
-        ["node", "--experimental-strip-types", "--test", "web/tests/watermark-edit.test.mjs", "web/tests/emby-actors.test.mjs"],
+        [
+            "node",
+            "--experimental-strip-types",
+            "--test",
+            "web/tests/watermark-edit.test.mjs",
+            "web/tests/emby-actors.test.mjs",
+            "web/tests/library-metadata-directory.test.mjs",
+        ],
         cwd=root,
     )
     if frontend.returncode:

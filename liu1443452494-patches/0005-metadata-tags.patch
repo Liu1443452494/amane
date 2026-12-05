@@ -1,5 +1,5 @@
 diff --git a/docs/dev/data-model.md b/docs/dev/data-model.md
-index 43607ed015f821856e759aa84ed198b59350597a..238c02b92134e9408e76854c8c1bd1a3fc0db6ab 100644
+index ff87fd354277a5ef28b8b05be4b2d348d84d76c2..1b587f812f29089f406efcc23417f53a29e22ecc 100644
 --- a/docs/dev/data-model.md
 +++ b/docs/dev/data-model.md
 @@ -4,7 +4,7 @@
@@ -11,17 +11,17 @@ index 43607ed015f821856e759aa84ed198b59350597a..238c02b92134e9408e76854c8c1bd1a3
  
  实体边界:
  
-@@ -143,6 +143,8 @@ PATCH 三态: **省略键** = 不更新 (`exclude_unset`); **显式值** = 写
+@@ -142,6 +142,8 @@ PATCH 三态: **省略键** = 不更新 (`exclude_unset`); **显式值** = 写
  
  影片刮削在写入前经 `src/amane/liu1443452494_actor_mapping.py::map_actor_names` 读取数据目录的 `mapping_actor.xml`; 唯一匹配转换为标准名, 原名交给现有别名解析. 歧义与未匹配保留原始输入, raw 快照不变; 每次读取支持用户更新文件.
  
 +自用刮削在 `src/amane/db/repos/metadata.py::MetadataRepoMixin.upsert_metadata` 启用 `enrich_tags`: 演员姓名归一后、分类规则与投影同步前, 经 `src/amane/liu1443452494_metadata_tags.py::build_metadata_tags` 将原始标签转简体并追加最终演员姓名. 标签锁定时跳过, 不转换演员姓名或修改 raw, 不依赖 LLM; 手动编辑不触发, 存量标签在下次刮削写入时更新. 通用简体固定使用外部 `zhconv 1.4.3` 的 `zh-hans`; 桌面打包必须收集其词表.
 +
- 写入时先清洗 `Metadata.actors` 的 `name(alias1, alias2)` 形式: 展示名留真值, 别名并入对应演员的 `ActorAlias` 行. 每个名字经 `resolve_actor_by_name` 解析 (展示名精确命中 → 别名唯一命中 → 歧义 / 无命中以名字本身为展示名新建实体), 因此站点给的**裸别名**会折到已认定演员, 不再另建重复实体; block 判定在解析前后各执行一次. 影片名单顺序由第一成功源锁定, 其后已抓源按展示名填空性别. 写入时若带 `FilmActor.gender`, 只对 `Actor.gender == unknown` 且 gender 未锁的行填空, 不覆盖已有值, 不写入 `field_sources`. `Metadata.actors` 存库始终是展示名, 站点 `raw` 快照保留原始带括号形式.
+ 写入时先清洗 `Metadata.actors` 的 `name(alias1, alias2)` 形式: 展示名留真值, 别名并入对应演员的 `ActorAlias` 行. 名字已在爬虫侧收成落库取值 (见 [crawlers.md](crawlers.md) 影片出演者), 聚合与落库拿到的是同一份规范名. 每个名字经 `resolve_actor_by_name` 解析 (展示名精确命中 → 别名唯一命中 → 歧义 / 无命中以名字本身为展示名新建实体), 因此站点给的**裸别名**会折到已认定演员, 不再另建重复实体; block 判定在解析前后各执行一次. 影片名单顺序由第一成功源锁定, 其后已抓源按展示名填空性别. 写入时若带 `FilmActor.gender`, 只对 `Actor.gender == unknown` 且 gender 未锁的行填空, 不覆盖已有值, 不写入 `field_sources`. `Metadata.actors` 存库始终是展示名, 站点 `raw` 快照保留原始带括号形式.
  
  用户对爬取侧分类的改名 / 合并 / 删除意图落在 `FacetRule` (按 `(kind, source_name)` 唯一), **不**修改投影表本身:
 diff --git a/pyproject.toml b/pyproject.toml
-index 7d6f392dbc74cd4bcaad0c5ba1858a58ac18027e..4b52009cd3033cc3334a7548af4fb9f4c44e41c2 100644
+index fd1091d692d232f5ff818b35f42adaaf7a3753e5..ba9c04a59cf7f3fcf19d77f01d8d003ff3bc73a0 100644
 --- a/pyproject.toml
 +++ b/pyproject.toml
 @@ -35,6 +35,7 @@ dependencies = [
@@ -57,7 +57,7 @@ index d884104688575545997ae9a03ef6999c50cba5b3..fd6f8c9454c093a1d2537dc2bbcd5082
      @StdlibArgs `
      --copy-metadata genai_prices `
 diff --git a/src/amane/db/repos/metadata.py b/src/amane/db/repos/metadata.py
-index 77a35911bec63dc8fc20f7b1c75f4381b66124cd..b23d44ac6be6be51927d536722c879f828290f3f 100644
+index fe503e986e26cf02dae000057123922f43d46e8c..cbcdc5d2f1038fd50f9a79916d5404e47ff4dbd8 100644
 --- a/src/amane/db/repos/metadata.py
 +++ b/src/amane/db/repos/metadata.py
 @@ -11,6 +11,7 @@ from sqlmodel import col, select
@@ -68,7 +68,7 @@ index 77a35911bec63dc8fc20f7b1c75f4381b66124cd..b23d44ac6be6be51927d536722c879f8
  from ...parsing import ContentType, Mosaic, infer_content_type
  from ...utils.collections import unique_ids
  from ...utils.text import normalize_long_text
-@@ -409,6 +410,7 @@ class MetadataRepoMixin(RepositoryMixinBase):
+@@ -446,6 +447,7 @@ class MetadataRepoMixin(RepositoryMixinBase):
          content_type: ContentType | None = None,
          actor_genders: Mapping[str, ActorGender] | None = None,
          merge_raw: bool = False,
@@ -76,7 +76,7 @@ index 77a35911bec63dc8fc20f7b1c75f4381b66124cd..b23d44ac6be6be51927d536722c879f8
          **kwargs: Unpack[MetadataFields],
      ) -> Metadata:
          """查重忽略大小写; 已存在时不改写 number 的原始大小写, 也不改写类型.
-@@ -417,6 +419,7 @@ class MetadataRepoMixin(RepositoryMixinBase):
+@@ -454,6 +456,7 @@ class MetadataRepoMixin(RepositoryMixinBase):
          ``actor_genders`` 只填 ``Actor.gender`` 空位, 不是 Metadata 列.
          ``content_type`` 只在插入时落库, None 按番号推断; 已存在时不改写 (契约见 docs/dev/data-model.md).
          ``merge_raw`` 为真时把传入 ``raw`` 按站点合并进既有快照 (本次未取得的站点保留), 否则整体替换.
@@ -84,18 +84,18 @@ index 77a35911bec63dc8fc20f7b1c75f4381b66124cd..b23d44ac6be6be51927d536722c879f8
          """
          fields = _normalize_text_fields(kwargs)
          changed = False
-@@ -440,6 +443,8 @@ class MetadataRepoMixin(RepositoryMixinBase):
-                 session.add(existing)
+@@ -476,6 +479,8 @@ class MetadataRepoMixin(RepositoryMixinBase):
                  await session.flush()
+                 rules_by_kind = await load_all_rules(session)
                  await clean_actor_names(session, existing, actor_genders, rules_by_kind)
 +                if enrich_tags and "tags" in fields:
 +                    existing.tags = build_metadata_tags(existing.tags, existing.actors)
                  await apply_facet_rules_to_metadata(session, existing, rules_by_kind)
                  await sync_metadata_facets(session, existing)
                  await session.commit()
-@@ -452,6 +457,8 @@ class MetadataRepoMixin(RepositoryMixinBase):
-                 session.add(meta)
+@@ -489,6 +494,8 @@ class MetadataRepoMixin(RepositoryMixinBase):
                  await session.flush()
+                 rules_by_kind = await load_all_rules(session)
                  await clean_actor_names(session, meta, actor_genders, rules_by_kind)
 +                if enrich_tags:
 +                    meta.tags = build_metadata_tags(meta.tags, meta.actors)
@@ -103,10 +103,10 @@ index 77a35911bec63dc8fc20f7b1c75f4381b66124cd..b23d44ac6be6be51927d536722c879f8
                  await sync_metadata_facets(session, meta)
                  await session.commit()
 diff --git a/src/amane/handlers/scrape.py b/src/amane/handlers/scrape.py
-index b5b38a8db9247909155f26ef6366be0f9e3a6612..0a841fc2f0962e8f2fa67746ab2a993aaa0ca42b 100644
+index ae247d8df348c2df9da531f6321b3710a3de2bae..824b0023a64eeca9e0ff26202df2192e257772b3 100644
 --- a/src/amane/handlers/scrape.py
 +++ b/src/amane/handlers/scrape.py
-@@ -179,6 +179,7 @@ class ScrapeHandler(TaskHandler[ScrapePayload, ScrapeResult]):
+@@ -189,6 +189,7 @@ class ScrapeHandler(TaskHandler[ScrapePayload, ScrapeResult]):
              number=payload.number,
              content_type=payload.content_type,
              actor_genders={item.name: item.gender for item in cast if item.gender != ActorGender.UNKNOWN},
@@ -134,7 +134,7 @@ index 0000000000000000000000000000000000000000..bb21e4d2408959040efe0cb2fcb2feef
 +    labels.extend(actors)
 +    return list(dict.fromkeys(label for label in labels if label))
 diff --git a/src/amane/media/nfo.py b/src/amane/media/nfo.py
-index de91f29974638baeb6887110088da520f6026044..4910e08f5560878335c726655ba23054ba572e70 100644
+index a61cfd58db665cbcd1ab4762247342cc97c9016d..9549789ef82a3118ef7b30a92c5bc6b335d9c56e 100644
 --- a/src/amane/media/nfo.py
 +++ b/src/amane/media/nfo.py
 @@ -111,7 +111,7 @@ async def write_nfo(metadata: Metadata, nfo_path: Path, *, file_info: FileInfo |
@@ -195,7 +195,7 @@ index 0000000000000000000000000000000000000000..e53e57bd0cd9a0b12089ede6aadd616e
 +    assert [item["number"] for item in selected.json()["items"]] == [source.number]
 diff --git a/tests/db/test_liu1443452494_metadata_tags.py b/tests/db/test_liu1443452494_metadata_tags.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..2168c1ce42be75e16fee28a7a9b0c2a4bbb75201
+index 0000000000000000000000000000000000000000..589faccb929cb30b586b458756d3a4ac441bd246
 --- /dev/null
 +++ b/tests/db/test_liu1443452494_metadata_tags.py
 @@ -0,0 +1,131 @@
@@ -318,10 +318,10 @@ index 0000000000000000000000000000000000000000..2168c1ce42be75e16fee28a7a9b0c2a4
 +    facets, _ = await repo.list_facets(FacetKind.TAG)
 +    tag_ids = {facet.name: facet.id for facet in facets}
 +    await repo.rename_facet(FacetKind.TAG, tag_ids["单体作品"], "自定义标签")
-+    await repo.delete_facet(FacetKind.TAG, tag_ids["标准名"])
++    await repo.batch_delete_facets(FacetKind.TAG, [tag_ids["标准名"]], add_rule=True)
 +    blocked_actor = (await repo.get_actors_by_names(["剔除演员"]))[0]
 +    assert blocked_actor.id is not None
-+    await repo.delete_facet(FacetKind.ACTOR, blocked_actor.id)
++    await repo.batch_delete_facets(FacetKind.ACTOR, [blocked_actor.id], add_rule=True)
 +
 +    updated = await repo.upsert_metadata(
 +        number=meta.number, actors=["旧名", "剔除演员"], tags=["單體作品"], enrich_tags=True
@@ -331,10 +331,109 @@ index 0000000000000000000000000000000000000000..2168c1ce42be75e16fee28a7a9b0c2a4
 +    _, _, _, actual_tags, _, _, _ = await repo.resolve_metadata_facet_ids(updated)
 +    assert set(actual_tags) == {"自定义标签"}
 diff --git a/tests/handlers/test_liu1443452494_actor_mapping.py b/tests/handlers/test_liu1443452494_actor_mapping.py
-index 681f147ba5a5a9ed2631ffe95d612ee940dbb1c1..c24978d12cde142ca4501045f86e87b30bcb658b 100644
+index 681f147ba5a5a9ed2631ffe95d612ee940dbb1c1..180b989556befdd150b58b6b7d594d9dc40c3731 100644
 --- a/tests/handlers/test_liu1443452494_actor_mapping.py
 +++ b/tests/handlers/test_liu1443452494_actor_mapping.py
-@@ -98,8 +98,10 @@ async def test_scrape_uses_standard_name_before_saving(
+@@ -20,47 +20,74 @@ from tests.handlers.test_scraper import FakeFactory, MockCrawler
+ def mapping_file(tmp_path: Path) -> Path:
+     path = tmp_path / "mapping_actor.xml"
+     path.write_text(
+-        '<actors><a zh_cn="枫花恋" zh_tw="楓可憐" jp="楓カレン" '
+-        'keyword="枫可怜,田中レモン,枫花恋" avatar="https://example.test/avatar.jpg"/></actors>',
++        '<actors><a zh_cn=" 枫 花恋 (无码) " zh_tw="楓 可憐 (無碼)" jp="楓　カレン" '
++        'keyword="枫 可怜,田中 レモン(無碼),枫花恋,(无码)" avatar="https://example.test/avatar.jpg"/>'
++        '<a zh_cn=" Jane  Doe (Uncensored) " keyword=" Alice  Smith (Uncensored) "/></actors>',
+         encoding="utf-8",
+     )
+     return path
+
+
+ @pytest.mark.parametrize(
+-    ("name", "expected"),
++    ("name", "expected", "expected_aliases"),
+     [
+-        ("枫花恋", "枫花恋"),
+-        ("楓可憐", "枫花恋"),
+-        ("楓カレン", "枫花恋"),
+-        ("枫可怜", "枫花恋"),
+-        (" 田中レモン ", "枫花恋"),
+-        ("未知演员", "未知演员"),
+-        ("前缀枫可怜", "前缀枫可怜"),
+-        ("枫可怜（田中レモン）", "枫花恋"),
++        ("枫花恋", "枫花恋", []),
++        ("楓可憐", "枫花恋", ["楓可憐"]),
++        ("楓カレン", "枫花恋", ["楓カレン"]),
++        ("枫可怜", "枫花恋", ["枫可怜"]),
++        (" 田中レモン ", "枫花恋", ["田中レモン"]),
++        ("楓　カレン（無碼）", "枫花恋", ["楓カレン"]),
++        ("未知演员", "未知演员", []),
++        ("前缀枫可怜", "前缀枫可怜", []),
++        ("枫可怜（田中レモン）", "枫花恋", ["枫可怜", "田中レモン"]),
++        ("枫 可怜（田中 レモン）", "枫花恋", ["枫可怜", "田中 レモン"]),
++        ("Alice Smith", "Jane Doe", ["Alice Smith"]),
++        ("AliceSmith", "AliceSmith", []),
++        ("", "", []),
++        ("(无码)", "", []),
+     ],
+ )
+-def test_mapping_fields(mapping_file: Path, name: str, expected: str) -> None:
++def test_mapping_fields(mapping_file: Path, name: str, expected: str, expected_aliases: list[str]) -> None:
+     actor = FilmActor(name=name, gender=ActorGender.FEMALE)
++    original = actor.model_copy(deep=True)
+     mapped = map_actor_names([actor], mapping_file.parent)
+     primary, aliases = split_actor_aliases(mapped[0].name)
+     assert primary == expected
++    assert aliases == expected_aliases
+     assert mapped[0].gender is ActorGender.FEMALE
+-    assert actor.name == name
+-    if name == "枫可怜（田中レモン）":
+-        assert aliases == ["枫可怜", "田中レモン"]
++    assert actor == original
+
+
+-def test_ambiguous_name_uses_original_flow(mapping_file: Path) -> None:
+-    mapping_file.write_text(
+-        '<actors><a zh_cn="甲" keyword="重名,重名,甲的别名"/>'
+-        '<a zh_cn="乙" keyword="重名"/><a zh_cn="甲" jp="甲的别名"/>'
+-        '<a zh_cn="" keyword="空标准名"/></actors>',
+-        encoding="utf-8",
+-    )
+-    actors = [FilmActor(name=name) for name in ("重名", "甲的别名", "空标准名")]
++@pytest.mark.parametrize(
++    ("entries", "names", "expected"),
++    [
++        (
++            '<a zh_cn="甲" keyword="重名,重名,甲的别名"/>'
++            '<a zh_cn="乙" keyword="重名"/><a zh_cn="甲" jp="甲的别名"/>'
++            '<a zh_cn="" keyword="空标准名"/>',
++            ["重名", "甲的别名", "空标准名"],
++            ["重名", "甲", "空标准名"],
++        ),
++        (
++            '<a zh_cn="甲" jp="同 名"/><a zh_cn="乙" keyword="同名(无码)"/><a zh_cn="甲" zh_tw="同名"/>',
++            ["同名", "同 名(無碼)"],
++            ["同名", "同名"],
++        ),
++        (
++            '<a zh_cn="甲 名" jp="重复 名"/><a zh_cn="甲名(无码)" keyword="重复名"/>',
++            ["重复名"],
++            ["甲名"],
++        ),
++        ('<a zh_cn=" (無碼) " keyword="空标准名"/>', ["空标准名"], ["空标准名"]),
++    ],
++)
++def test_ambiguous_name_uses_original_flow(
++    mapping_file: Path, entries: str, names: list[str], expected: list[str]
++) -> None:
++    mapping_file.write_text(f"<actors>{entries}</actors>", encoding="utf-8")
++    actors = [FilmActor(name=name) for name in names]
+     mapped = map_actor_names(actors, mapping_file.parent)
+-    assert [split_actor_aliases(actor.name)[0] for actor in mapped] == ["重名", "甲", "空标准名"]
++    assert [split_actor_aliases(actor.name)[0] for actor in mapped] == expected
+
+
+ def test_file_updates_and_missing_file(mapping_file: Path) -> None:
+@@ -98,8 +125,10 @@ async def test_scrape_uses_standard_name_before_saving(
      metadata = await repo.get_metadata_by_number("MIDV-123")
      assert metadata is not None
      assert metadata.actors == ["枫花恋"]
@@ -346,10 +445,10 @@ index 681f147ba5a5a9ed2631ffe95d612ee940dbb1c1..c24978d12cde142ca4501045f86e87b3
      assert len(actors) == 1 and actors[0].id is not None
      assert "Actor A" in await repo.get_actor_aliases(actors[0].id)
 diff --git a/tests/handlers/test_scraper.py b/tests/handlers/test_scraper.py
-index 64cdbab7c3a6d1fcfeee5b404f5e9c641fa3adde..6dec3946ffe52dfc06e756cfbaf0c7655fb2801c 100644
+index ebd77238991828675c789d1bf461abbb6ad55b50..63d205f5de7b3af1e6a274b7106e623826c303a2 100644
 --- a/tests/handlers/test_scraper.py
 +++ b/tests/handlers/test_scraper.py
-@@ -137,7 +137,7 @@ class TestScrapeHandler:
+@@ -139,7 +139,7 @@ class TestScrapeHandler:
          updated = await repo.get_metadata_by_number("MIDV-123")
          assert updated is not None
          assert updated.title == "Manual"
@@ -412,7 +511,7 @@ index 4388787bd99447d3a3d4f02df0c9c62cb28e01af..fb5e8e239f9cd9318b7592b4d5f81463
 +    stored = await repo.get_metadata(metadata.id)
 +    assert stored is not None and stored.tags == ["单体作品", "明里䌷"]
 diff --git a/uv.lock b/uv.lock
-index 8f3b43bab6a1ad14a432ed7ec58eb8004e6be938..18dc9266e61a734d62af4114e37aebabbcad9475 100644
+index 23ba942e6ed4fcb8b83304e43dd27ab1fe430a8f..2bc5725c9c558c309d3da5871107bc5d2b85b604 100644
 --- a/uv.lock
 +++ b/uv.lock
 @@ -95,6 +95,7 @@ dependencies = [
@@ -431,7 +530,7 @@ index 8f3b43bab6a1ad14a432ed7ec58eb8004e6be938..18dc9266e61a734d62af4114e37aebab
  ]
  provides-extras = ["browser"]
  
-@@ -3371,6 +3373,12 @@ wheels = [
+@@ -3384,6 +3386,12 @@ wheels = [
      { url = "https://files.pythonhosted.org/packages/cb/e9/c362d47ed2b1928d65d61888c1419fae8ef69417fba2067d2fd3da1d400b/xmod-1.10.0-py3-none-any.whl", hash = "sha256:bebf8493b7ac63097401590a329c9ed20da224de0583a522e7ccb634af122f5a", size = 4661, upload-time = "2026-05-09T13:46:45.776Z" },
  ]
  

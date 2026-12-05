@@ -1,10 +1,10 @@
 diff --git a/docs/dev/task-system.md b/docs/dev/task-system.md
-index 20de60b400a709f9ef260d8ff93c8ab59aa92b6a..f1e098133e8bb07026b8570eff4915f7d1f7f34a 100644
+index 70227aecd5dd798758a13415c6fbfac3e90be2db..bc5e25c4ab7c895eaf549d3b03af4dac2281b877 100644
 --- a/docs/dev/task-system.md
 +++ b/docs/dev/task-system.md
 @@ -100,7 +100,7 @@ handler 之间复用的阶段逻辑, 不是一条可跳步的总管线:
  
- - **整理图片**: 优先用 Resource 原图, 缺失才 `acquire`; `Library.copy_resources` 或 payload 决定写出类型并覆盖选中产物. 临时文件替换使权限与 ACL 取自库目录, NFO 同理. fanart 独立选择并复用 thumb 原图. `src/amane/handlers/file.py::_copy_library_image` 对 JPG 输出复制 JPEG, 其余仅转换库路径副本, 与角标共用刮削质量设置; 刮削缓存和候选排序不参与转换.
+ - **整理图片**: 优先用 Resource 原图, 缺失才 `acquire`; `Library.copy_resources` 或 payload 决定写出类型并覆盖选中产物. 先删除目标再新建, 权限与 ACL 取自库目录; 网盘挂载不支持新对象改名, 禁止以临时文件改名替换, NFO 同理. fanart 独立选择并复用 thumb 原图. `src/amane/handlers/file.py::_copy_library_image` 对 JPG 输出复制 JPEG, 其余仅转换库路径副本, 与角标共用刮削质量设置; 刮削缓存和候选排序不参与转换.
  - **封面角标**: `watermark.enabled` 时 poster / thumb 按 FileInfo 与条目类型叠 PNG; 非 JPEG 转换与角标合并编码, 保留颜色配置和显示方向. `src/amane/media/images.py::_save_jpeg` 的整理参数不影响裁剪等既有调用; Resource 原图与 fanart 不叠角标.
 -- **海报缺失**: 有码与无码在 `scraping.crop_poster` 开启时从 Resource 封面原图裁切; 其余类型不裁切.
 +- **海报缺失**: 直接读取 Resource 封面原图, 规则与[刮削期资源物化](#刮削期资源物化)一致, 不依赖 thumb 输出.
@@ -14,16 +14,16 @@ index 20de60b400a709f9ef260d8ff93c8ab59aa92b6a..f1e098133e8bb07026b8570eff4915f7
 @@ -129,6 +129,7 @@ handler 之间复用的阶段逻辑, 不是一条可跳步的总管线:
  - **URL 重排契约**: 封面与海报由 `src/amane/media/liu1443452494_image_quality.py::ImagePool` 完整解码后按实际文件字节数降序排列; 海报等大小优先日亚, 其余沿用候选顺序. 预告片命中即停止并前置成功地址, 其余候选保序留待后续重试. 未下载类型与剧照分组不重排; 新图均失败时保留旧图, 图片锁定字段不自动下载.
  - **高清海报**: `ScrapeHandler` 从 `raw` 按 DMM、AVBase、JavBus 再到其他合格来源选取日文, 禁止使用翻译或映射姓名. `src/amane/media/liu1443452494_posters.py::PosterResolver.resolve` 经 Tenhow 核实 ASIN 后查询日亚; 标题搜索清除当前番号与末尾演员名, 最多缩短一次. 数字版本去除已知版式后须与完整原题全等, 演员和商品身份继续核对. 地址去重, 同 ASIN 新图仍参与排序; `raw` 不变.
- - **裁剪海报**: 有码与无码沿用右侧裁剪比例, 仅当裁剪结果宽高均不减小且至少一项增大时替换下载海报; 失败保留下载结果. 超分就地覆盖, 失败不阻断刮削.
+ - **裁剪海报**: 有码与无码沿用右侧裁剪比例, 仅当裁剪结果宽高均不减小且至少一项增大时替换下载海报; 失败保留下载结果. 裁切判据采用超分前尺寸, 见 [data-model.md](data-model.md) 的 `meta`; 超分就地覆盖, 失败不阻断刮削.
 +- **欧美完整海报**: 裁切主开关与完整封面选项同时启用时, 按番号条目的持久类型判定; 新条目采用任务类型. 缺少可用海报时与选定封面共用 Resource, 整理沿用独立输出与 JPEG / 水印规则. 重新刮削可替换未锁定的自动比例裁切, 可用来源海报与手动裁切优先保留.
  
  手动裁切复用同一派生通道 (`op=crop`, `args=box:…`), 见 [data-model.md](data-model.md).
  
 diff --git a/src/amane/config/manager.py b/src/amane/config/manager.py
-index 3e7a5d0436a16c8e2daf7e397b86dcb8e344b45a..887072d819fb81862d2cfcdab665abd0a5e3be3e 100644
+index cc1bea1bcef5040e2f4e963a5f433ada4fc73d1a..09caa9143bfcbcd6026ecd2974290cb45cf77834 100644
 --- a/src/amane/config/manager.py
 +++ b/src/amane/config/manager.py
-@@ -365,6 +365,12 @@ class ScrapingConfig(BaseModel):
+@@ -374,6 +374,12 @@ class ScrapingConfig(BaseModel):
      crop_poster: bool = True
      """仅有码与无码从封面自动裁切生成海报."""
  
@@ -37,7 +37,7 @@ index 3e7a5d0436a16c8e2daf7e397b86dcb8e344b45a..887072d819fb81862d2cfcdab665abd0
      """海报裁剪宽高比 (w/h). 从封面右侧裁剪生成海报. 默认 0.7 (贴近常见 379x538 / 高清海报)."""
  
 diff --git a/src/amane/handlers/file.py b/src/amane/handlers/file.py
-index 23e239f0e7101d6cd3fd80f890ae6b5906aec0d2..e84eb9f224c55ccbb3637eb59fee70a5904ef428 100644
+index 564df7cef0a999849e88d744b5d24f2384fdbedc..49b3a2e8a4df7add74a26e3da853dfff17492196 100644
 --- a/src/amane/handlers/file.py
 +++ b/src/amane/handlers/file.py
 @@ -18,6 +18,7 @@ from ..library.rules import is_in_trash
@@ -48,7 +48,7 @@ index 23e239f0e7101d6cd3fd80f890ae6b5906aec0d2..e84eb9f224c55ccbb3637eb59fee70a5
  from ..media.resource_store import internal_url_hash
  from ..net.http import WebClient
  from ..observability.liu1443452494_process_events import file_processing, record_copied_file
-@@ -538,23 +539,30 @@ def _place_library_images(
+@@ -540,23 +541,30 @@ def _place_library_images(
                  watermark_dir=watermark_dir,
              )
              outputs.append(OutputPath(kind="poster", path=paths.poster))
@@ -95,7 +95,7 @@ index 23e239f0e7101d6cd3fd80f890ae6b5906aec0d2..e84eb9f224c55ccbb3637eb59fee70a5
  
      if trailer_local is not None and LibraryResource.trailer in kinds:
          paths.trailer.parent.mkdir(parents=True, exist_ok=True)
-@@ -619,22 +627,40 @@ async def _download_images_via_store(
+@@ -621,22 +629,40 @@ async def _download_images_via_store(
  
      剧照文件名在这里渲染: 补零宽度取决于本轮剧照数量, 只有拿到文件列表后才定得下来.
      """
@@ -140,10 +140,10 @@ index 23e239f0e7101d6cd3fd80f890ae6b5906aec0d2..e84eb9f224c55ccbb3637eb59fee70a5
      trailer_local = None
      if LibraryResource.trailer in kinds:
 diff --git a/src/amane/handlers/scrape.py b/src/amane/handlers/scrape.py
-index 2cb4e5f4003d027582f6e5d89055ff11cfdd0883..dbd568c364a304d002442cd6264f0eced290c1e2 100644
+index 2777d330fc5d1eaa6adb3568e997f8d0a57441a7..4b33d59e5f8190a48dfa35489c0f7d46a9e8c40e 100644
 --- a/src/amane/handlers/scrape.py
 +++ b/src/amane/handlers/scrape.py
-@@ -170,7 +170,7 @@ class ScrapeHandler(TaskHandler[ScrapePayload, ScrapeResult]):
+@@ -180,7 +180,7 @@ class ScrapeHandler(TaskHandler[ScrapePayload, ScrapeResult]):
                      self._web_client,
                      self._config,
                      self._resource_store.data_dir,
@@ -178,10 +178,10 @@ index 70a3df3d494c07b292971c1659c0d0ccbd8c7318..d1291c1a854ecd2c220a1fecc0ec8c03
                      locator = found[0].url if found else url
                  else:
 diff --git a/src/amane/media/pipeline.py b/src/amane/media/pipeline.py
-index 99598ec6764b49897c9caca5e41708688be3dcb5..0f31fab952bb9013255eb33a6b3ccb81e3578714 100644
+index 571040a7cb24eaeb2dfe3e79008700455ba8599b..b942926e3748eea42fa5edbd1741d3acb9a569b5 100644
 --- a/src/amane/media/pipeline.py
 +++ b/src/amane/media/pipeline.py
-@@ -127,11 +127,18 @@ async def materialize_images(
+@@ -169,11 +169,18 @@ async def materialize_images(
          kinds.discard(DownloadableResource.thumb)
      if "poster_urls" in locked_fields:
          kinds.discard(DownloadableResource.poster)
@@ -201,7 +201,7 @@ index 99598ec6764b49897c9caca5e41708688be3dcb5..0f31fab952bb9013255eb33a6b3ccb81
      if need_thumb:
          if "thumb_urls" in locked_fields:
              await thumbs.restore_cached(previous_thumb_urls or thumb_urls)
-@@ -155,7 +162,9 @@ async def materialize_images(
+@@ -197,7 +204,9 @@ async def materialize_images(
                  await PosterResolver(client, posters).resolve(poster_query)
              except Exception as exc:
                  logger.warning("高清海报检索失败，保留已取得的图片", number=poster_query.number, error=str(exc))
@@ -212,7 +212,7 @@ index 99598ec6764b49897c9caca5e41708688be3dcb5..0f31fab952bb9013255eb33a6b3ccb81
          poster = posters.best
          result_poster_urls = posters.ordered_urls(previous_poster_urls or [])
  
-@@ -164,10 +173,26 @@ async def materialize_images(
+@@ -209,15 +218,33 @@ async def materialize_images(
          ratio = config.scraping.poster_ratio
          crop_size = (min(thumb_size[0], int(thumb_size[1] * ratio)), thumb_size[1]) if thumb_size else (0, 0)
          cropped = False
@@ -239,15 +239,23 @@ index 99598ec6764b49897c9caca5e41708688be3dcb5..0f31fab952bb9013255eb33a6b3ccb81
          elif not allows_poster_crop(content_type):
              crop_reason = "该内容类型不执行自动裁切"
          elif thumb is None:
-@@ -186,6 +211,7 @@ async def materialize_images(
+             crop_reason = "没有有效封面原图"
+-        elif not should_crop_poster(thumb_size, cand_size, skip_ratio=config.scraping.poster_crop_skip_ratio):
++        elif not should_crop_poster(
++            unscaled_thumb_size, unscaled_poster_size, skip_ratio=config.scraping.poster_crop_skip_ratio
++        ):
+             crop_reason = "未满足原有裁剪比例或尺寸条件"
+         elif not dimensions_improve(crop_size, cand_size):
+             crop_reason = "裁剪宽高没有同时保持或改善"
+@@ -231,6 +258,7 @@ async def materialize_images(
  
          if (
              crop_enabled
 +            and not full_cover_mode
-             and should_crop_poster(thumb_size, cand_size, skip_ratio=config.scraping.poster_crop_skip_ratio)
-             and thumb is not None
-             and dimensions_improve(crop_size, cand_size)
-@@ -216,7 +242,7 @@ async def materialize_images(
+             and should_crop_poster(
+                 unscaled_thumb_size, unscaled_poster_size, skip_ratio=config.scraping.poster_crop_skip_ratio
+             )
+@@ -263,7 +291,7 @@ async def materialize_images(
                      )
                  else:
                      crop_reason = "裁剪结果校验未通过或实际尺寸没有改善"
@@ -257,7 +265,7 @@ index 99598ec6764b49897c9caca5e41708688be3dcb5..0f31fab952bb9013255eb33a6b3ccb81
                  "保留下载海报" if poster else "未生成有效海报", url=poster.url if poster else None, reason=crop_reason
              )
 diff --git a/tests/api/test_config_routes.py b/tests/api/test_config_routes.py
-index be3baaa2909c086d8ed03c330915372a77821d11..8a05ea94326d6efb1afec7443cb322e70983523b 100644
+index 87f22ad48754f806c1781a81b3069fd0b0051c7b..43c617d29ff0ed33cfdbb70e99badf54c6ee85d0 100644
 --- a/tests/api/test_config_routes.py
 +++ b/tests/api/test_config_routes.py
 @@ -14,7 +14,7 @@ if TYPE_CHECKING:
@@ -708,10 +716,10 @@ index 0000000000000000000000000000000000000000..bea9ea62c158178921845756b38980ce
 +        with Image.open(source.path) as image:
 +            assert image.size == (800, 400)
 diff --git a/web/src/i18n/locales/en/settings.json b/web/src/i18n/locales/en/settings.json
-index 1762aa5930471e1a658bb4dce8d18622298e28bd..8c570565bf62a96bc6e880da08deeab599203f6f 100644
+index 6b080eedea1e4a6807336e191829586e8f354444..dedf1f348619af7a021d5b6b8c4e67dc51d5c01a 100644
 --- a/web/src/i18n/locales/en/settings.json
 +++ b/web/src/i18n/locales/en/settings.json
-@@ -55,6 +55,10 @@
+@@ -59,6 +59,10 @@
          "label": "Crop Poster",
          "description": "Auto-crop a poster from the cover image, censored and uncensored only"
        },
@@ -723,10 +731,10 @@ index 1762aa5930471e1a658bb4dce8d18622298e28bd..8c570565bf62a96bc6e880da08deeab5
          "label": "Poster crop skip threshold",
          "description": "Skip cropping when the existing poster's height exceeds this fraction of the cover height"
 diff --git a/web/src/i18n/locales/zh-CN/settings.json b/web/src/i18n/locales/zh-CN/settings.json
-index d14ba352067d9a87a1e92748ac94cf64adc3e46c..b44f378b1ed283cb3a834548d0049837509a129c 100644
+index 704fdb2c1a00f30d516c049e533f2982419d3ed4..6b41fd8eef6df0decc92f28e3568e3a03afa03e9 100644
 --- a/web/src/i18n/locales/zh-CN/settings.json
 +++ b/web/src/i18n/locales/zh-CN/settings.json
-@@ -55,6 +55,10 @@
+@@ -59,6 +59,10 @@
          "label": "裁切海报",
          "description": "从封面自动裁切生成海报, 仅有码与无码生效"
        },

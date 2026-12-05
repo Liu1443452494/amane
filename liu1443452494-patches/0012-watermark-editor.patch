@@ -1,17 +1,17 @@
 diff --git a/docs/dev/api.md b/docs/dev/api.md
-index 95aca3ed9a780ca53d658a5d16f2cc0a30ccc1ea..e53a5ec1245c3bc68ecc6eb733cfc888b873ab90 100644
+index 68de6e84213780674460d8b47d64003f9d4ebae5..52160ae96db08c06684bc184f25daf3d6fbccdc9 100644
 --- a/docs/dev/api.md
 +++ b/docs/dev/api.md
-@@ -44,6 +44,7 @@ OpenAPI 列出参数, 不表达组合语义:
- - GET `/media` 的相位 query 作用在单行列上; `uncensored` 与 `content_type` 是例外: 两者都按所属条目判定 (`uncensored` = 条目无码或这一份带无码标记, `content_type` = 条目类型), 未绑定条目的文件只看自身标记、不命中任何类型; 布尔侧按空值安全比较. 未知 `definition` → 422; `SD` / `HD` 是 `480p` / `720p` 的别名 (大小写不敏感, web 侧同名映射在 `web/src/lib/exhaustive-maps.ts`, 改一处须同步另一处), 归一后照常筛选; 相位列不纳入 PATCH.
- - 手动裁切基准是源图**当前本地文件**像素 (含就地超分后尺寸): 海报以 `thumb_urls[0]` 为源并替换 `poster_urls`, 演员头像以 `image_urls[0]` 为源并前插保留原图; 库路径海报不受影响. locator 见 [data-model.md](data-model.md).
+@@ -48,6 +48,7 @@ OpenAPI 列出参数, 不表达组合语义:
  - `PUT /metadata/{id}/locks` 与 `PUT /actors/{id}/locks` 整体替换锁定字段集合; 锁语义见 [data-model.md](data-model.md)「字段锁定」.
+ - 影片、演员与分类的收藏是两套机制: 前两者写 `feature_tags.favorite` 名的 `UserTag` 挂载, 分类写实体自身的 `is_favorite` 列. 列表与详情响应都带 `is_favorite`, 由响应组装时按配置名称现查挂载; 因此改名后既有标记不迁移, 也不再计入收藏态. 该字段三态: 单条写接口原样回实体、不查标签, 因此留空 (`null`) 表示本次响应不为收藏态背书; 只有列表与详情会给出 `true` / `false`. 写后前端一律失效并重取列表, 不按响应回填缓存, 因此空值不会污染界面.
+ - `GET /facets/{kind}` 的 `favorite` 过滤与 `POST /facets/{kind}/batch` 的收藏写入只对可收藏分类成立 (`db/models.py::FAVORITE_FACET_KINDS`, 链接型的 `director` / `tag` 亦然): 传 `favorite` (取值无关) 或写收藏都是 400, 其余恒为 false, `delete` 不受此限; 空 `facet_ids` 与未登记的 `action` 是 422, 不存在的 id 计入 `missing`, 计数之和等于去重数; 规则删除不属于该 kind 的 id 同样计入 `missing`. 见 [data-model.md](data-model.md).
 +- `src/amane/api/routes/media.py::update_media_watermarks` 与整理共用库级锁, 首次编辑前只读取旧产物位置; 保存不修改磁盘, 也不提交整理任务. 自动模式保存时重新检查路径和同目录字幕; 手动按实际变化保护字段, 有效值口径见 [data-model.md](data-model.md).
- - `GET /facets/{kind}` 的 `favorite` 过滤与 `POST /facets/{kind}/batch` 的收藏写入只在可收藏的分类上成立 (`db/models.py::FAVORITE_FACET_KINDS`; 链接型分类中的 `director` 与 `tag` 同样成立): 传入 `favorite` (与取值无关) 或对不支持的 kind 写收藏都是 400, 其余 kind 恒为 false. 写端点按 `action` 分派, 空 `facet_ids` 与未登记的 `action` 是 422, 取去重后的 `facet_ids`, 不存在的 id 计入 `missing` 而不报 404, 三个计数之和等于去重后的条目数. 见 [data-model.md](data-model.md).
  - 注册顺序有约束的五处: `/facets/{kind}/rules` 先于 `/{facet_id}` (否则 `rules` 被当成 facet_id); `/plugins/reload` 先于 `/plugins/{plugin_id}` (否则 `reload` 被当成插件 ID); `/tasks/batch` 与 `/tasks/worker*` 先于 `/{task_id}` (否则被当成非法整数 id); `/feeds/items` 先于 `/{feed_id}`; `/playback/sources` 先于 `/{source_id}`.
  - 播放端点的形状 (流的一行、`available` / `key` / `detail` 的三种组合、Range、HLS 分片与字幕路径、404 / 502 语义) 见 [plugins.md](plugins.md)「播放源」.
+ - `/network/browser` 探测浏览器后端能否用于本实例: 本地引擎查模块是否在分发包内, `bsk` 调 CLI 的 `status` (HTTP 200 恒定, 结论就是响应体), Solver 只做一次 `sessions.list` 协议握手, 不渲染页面 — 真实抓取由 `/network/check` 覆盖.
 diff --git a/docs/dev/data-model.md b/docs/dev/data-model.md
-index 2fb724223db69ef13936ae91104428adc366a533..1c55cf2c842c76a7c05d2b85d982037925d28faa 100644
+index 9e1434844e3d08b7ebf410bb159721464645b3ca..200bbc45f3018c608f14f6b80b99507c5fc06787 100644
 --- a/docs/dev/data-model.md
 +++ b/docs/dev/data-model.md
 @@ -4,7 +4,7 @@
@@ -35,10 +35,10 @@ index 2fb724223db69ef13936ae91104428adc366a533..1c55cf2c842c76a7c05d2b85d9820379
  ## Library 归属
  
 diff --git a/docs/dev/database.md b/docs/dev/database.md
-index dd23afda7dec37ba664729b0e9ae85211e0467e9..42cdfd930d1becf33c208051cf3c25c9f1b4d84f 100644
+index 1daa0d1234877f4b4c1721a4c49086f93e8e23d2..91aaf735be61fcb78b88af771bf15f8a581c0bec 100644
 --- a/docs/dev/database.md
 +++ b/docs/dev/database.md
-@@ -43,6 +43,8 @@ r18 库由项目导入 / 管理但 schema 不受我们控制, **不能纳入 Ale
+@@ -45,6 +45,8 @@ r18 库由项目导入 / 管理但 schema 不受我们控制, **不能纳入 Ale
  3. **落后 head**: 先用 sqlite3 **online backup API** 写 `{db}.pre-migrate-{oldrev}-{utc}.bak` (含 WAL 一致快照; 同目录保留最近 5 份), 再升级.
  4. **迁移连接**单独 `autocommit=False` + Alembic `transactional_ddl=True`: 单次 revision 内 DDL 与 `alembic_version` 同事务, 失败则回滚, 避免「表已创建但版本未升」的半成品. 业务连接不修改事务模式, 仍只开 WAL + FK.
  
@@ -48,10 +48,10 @@ index dd23afda7dec37ba664729b0e9ae85211e0467e9..42cdfd930d1becf33c208051cf3c25c9
  
  CLI (`uv run alembic …`) 使用同一套 `env.py` 事务性 DDL, 但**不会**自动备份 — 依赖启动路径或手工 backup. `env.py` 自行创建的引擎在 upgrade 结束后必须 `dispose()`, 否则同一进程内多次升级 (测试) 会留下未关闭的连接.
 diff --git a/docs/dev/frontend.md b/docs/dev/frontend.md
-index 94e1c44a5cf68e0daf9c662f975282c89247ff08..5bf7d37bccdb1aa96fd8ccb2cdec8c48b5e2c852 100644
+index fe9ff1dfd2944c1f5330c077f4565e992a9affb7..bba9af1f086d46abc65d5d0cd0ed03090119db8b 100644
 --- a/docs/dev/frontend.md
 +++ b/docs/dev/frontend.md
-@@ -83,6 +83,8 @@ Settings、任务提交、定时创建、metadata 编辑共用 `components/schem
+@@ -89,6 +89,8 @@ Settings、任务提交、定时创建、metadata 编辑共用 `components/schem
  
  影片详情处理日志见 `web/src/components/media/liu1443452494-processing-log.tsx::ProcessingLogButton`；来源结果与过程共用滚动区，合并记录沿用首次标识。读取与归属见 [observability.md](observability.md)。
  
@@ -61,7 +61,7 @@ index 94e1c44a5cf68e0daf9c662f975282c89247ff08..5bf7d37bccdb1aa96fd8ccb2cdec8c48
  
  | 数据 | 存储位置 |
 diff --git a/docs/dev/task-system.md b/docs/dev/task-system.md
-index d6eadc1566d140c01705d5ca7198bfeb6d42ce64..20de60b400a709f9ef260d8ff93c8ab59aa92b6a 100644
+index ce032ba4aaf029f3dda146b936296a5b5374407e..70227aecd5dd798758a13415c6fbfac3e90be2db 100644
 --- a/docs/dev/task-system.md
 +++ b/docs/dev/task-system.md
 @@ -84,7 +84,7 @@ handler 之间复用的阶段逻辑, 不是一条可跳步的总管线:
@@ -81,7 +81,7 @@ index d6eadc1566d140c01705d5ca7198bfeb6d42ce64..20de60b400a709f9ef260d8ff93c8ab5
 +
  `execute_file_operations` 是落盘执行单元, 仅 ORGANIZE 经 `apply_file_operations` 调用. 不变量:
  
- - **整理图片**: 优先用 Resource 原图, 缺失才 `acquire`; `Library.copy_resources` 或 payload 决定写出类型并覆盖选中产物. 临时文件替换使权限与 ACL 取自库目录, NFO 同理. fanart 独立选择并复用 thumb 原图. `src/amane/handlers/file.py::_copy_library_image` 对 JPG 输出复制 JPEG, 其余仅转换库路径副本, 与角标共用刮削质量设置; 刮削缓存和候选排序不参与转换.
+ - **整理图片**: 优先用 Resource 原图, 缺失才 `acquire`; `Library.copy_resources` 或 payload 决定写出类型并覆盖选中产物. 先删除目标再新建, 权限与 ACL 取自库目录; 网盘挂载不支持新对象改名, 禁止以临时文件改名替换, NFO 同理. fanart 独立选择并复用 thumb 原图. `src/amane/handlers/file.py::_copy_library_image` 对 JPG 输出复制 JPEG, 其余仅转换库路径副本, 与角标共用刮削质量设置; 刮削缓存和候选排序不参与转换.
 diff --git a/src/amane/api/models/media.py b/src/amane/api/models/media.py
 index bdd0531a52220ff628a147344146f860598947f9..b77ad4fcbe060b800c28ba4cb2c881b90d294e6c 100644
 --- a/src/amane/api/models/media.py
@@ -146,10 +146,10 @@ index bdd0531a52220ff628a147344146f860598947f9..b77ad4fcbe060b800c28ba4cb2c881b9
      items: list[MediaFileResponse]
      total: int
 diff --git a/src/amane/api/routes/media.py b/src/amane/api/routes/media.py
-index 59a31a1dca5b1cd0a21829ccc8d9e4bbb22a3937..ebc6462777a8ce56c894f3d6a5132fe2ad256b5c 100644
+index fe8bc3118e8968304476ad3c13ffb390ed38b34e..656c7f4eb98ebea5c79cae5b2d44511a42438fa7 100644
 --- a/src/amane/api/routes/media.py
 +++ b/src/amane/api/routes/media.py
-@@ -1,12 +1,16 @@
+@@ -1,13 +1,17 @@
  from collections.abc import Sequence
 +from pathlib import Path
  from typing import TYPE_CHECKING, Annotated, cast
@@ -159,16 +159,17 @@ index 59a31a1dca5b1cd0a21829ccc8d9e4bbb22a3937..ebc6462777a8ce56c894f3d6a5132fe2
  
  from ...db.models import MediaFile, MediaFileStatus, MediaSortField, SortOrder
 -from ...parsing import ContentType, Mosaic
--from ..deps import RepoDep
 +from ...db.watermarks import effective_file_info
 +from ...library import has_companion_subtitle
 +from ...organize.watermark_outputs import capture_output_baseline
 +from ...parsing import ContentType, Mosaic, WatermarkMode, parse_file_info
+ from ...utils.path import nfc_path
+-from ..deps import RepoDep
 +from ..deps import RepoDep, RuntimeDep
  from ..models import (
      MediaBatchDeleteRequest,
      MediaBatchDeleteResponse,
-@@ -15,9 +19,16 @@ from ..models import (
+@@ -16,9 +20,16 @@ from ..models import (
      MediaListResponse,
      to_media_file_response,
  )
@@ -185,7 +186,7 @@ index 59a31a1dca5b1cd0a21829ccc8d9e4bbb22a3937..ebc6462777a8ce56c894f3d6a5132fe2
      from ...db.repo_types import MediaFileUpdates
      from ...db.repository import Repository
  
-@@ -97,6 +108,72 @@ async def get_media(media_id: int, repo: RepoDep) -> MediaFileResponse:
+@@ -98,6 +109,72 @@ async def get_media(media_id: int, repo: RepoDep) -> MediaFileResponse:
      return (await _phase_responses(repo, [media]))[0]
  
  
@@ -339,7 +340,7 @@ index 0000000000000000000000000000000000000000..b55c1290c332a9fd9f6bbd3c3a7490e6
 +def downgrade() -> None:
 +    pass
 diff --git a/src/amane/db/models.py b/src/amane/db/models.py
-index bc34d6d833d1b6d227ac7008816e4029eef925ac..0dd169e8b69ea8d01823f20fc6c332998d4e57ab 100644
+index 2a372c120c69eceea51319051cb41cb17057ddc7..569fd50874e69eb7f5624137785fa75b0ebe56fc 100644
 --- a/src/amane/db/models.py
 +++ b/src/amane/db/models.py
 @@ -2,7 +2,7 @@ from datetime import UTC, datetime
@@ -360,7 +361,7 @@ index bc34d6d833d1b6d227ac7008816e4029eef925ac..0dd169e8b69ea8d01823f20fc6c33299
  
  
  def _utcnow() -> datetime:
-@@ -200,6 +200,14 @@ class MediaFile(SQLModel, table=True):
+@@ -201,6 +201,14 @@ class MediaFile(SQLModel, table=True):
      #: 作为 `parse_file_info` 的 `has_external_subtitle` 入参并入文件相位.
      has_external_subtitle: bool = Field(default=False, index=True)
      definition: str | None = Field(default=None, index=True)
@@ -375,7 +376,7 @@ index bc34d6d833d1b6d227ac7008816e4029eef925ac..0dd169e8b69ea8d01823f20fc6c33299
      metadata_id: int | None = Field(default=None, foreign_key="metadata.id", index=True)
      library_id: int = Field(foreign_key="libraries.id", index=True)
      created_at: datetime = Field(default_factory=_utcnow)
-@@ -207,16 +215,57 @@ class MediaFile(SQLModel, table=True):
+@@ -208,16 +216,57 @@ class MediaFile(SQLModel, table=True):
  
      @_HasSubtitleProperty
      def has_subtitle(self) -> bool:
@@ -437,15 +438,15 @@ index bc34d6d833d1b6d227ac7008816e4029eef925ac..0dd169e8b69ea8d01823f20fc6c33299
  
  class _VrProperty(property):
 diff --git a/src/amane/db/repo_types.py b/src/amane/db/repo_types.py
-index 0c276db07ac3ed2939ee4212df055c763547ebe7..8cbd2e24bf0a1a479b9d67cd97d7a9426d8a823b 100644
+index 7606cdf0e29546f539cfc3ddb5e914df85cbcfbb..95e897a85a7c2e39e4669d444aa7805a8686a0fe 100644
 --- a/src/amane/db/repo_types.py
 +++ b/src/amane/db/repo_types.py
-@@ -3,13 +3,13 @@ from enum import StrEnum
+@@ -4,13 +4,13 @@ from enum import StrEnum
  from typing import TYPE_CHECKING, Any, Literal, NamedTuple, TypedDict
  
  from pydantic import BaseModel, Field, ValidationInfo, field_validator, model_validator
--from sqlalchemy import UnaryExpression, asc, desc, exists, func, or_
-+from sqlalchemy import UnaryExpression, and_, asc, desc, exists, func, or_
+-from sqlalchemy import UnaryExpression, asc, desc, exists, func, literal, or_
++from sqlalchemy import UnaryExpression, and_, asc, desc, exists, func, literal, or_
  from sqlalchemy.sql.elements import ColumnElement
  from sqlmodel import col, select
  from sqlmodel.sql.expression import SelectOfScalar
@@ -456,7 +457,7 @@ index 0c276db07ac3ed2939ee4212df055c763547ebe7..8cbd2e24bf0a1a479b9d67cd97d7a942
  from ..utils.dates import normalize_calendar_date
  from .models import (
      ActorSortField,
-@@ -24,6 +24,9 @@ from .models import (
+@@ -25,6 +25,9 @@ from .models import (
      Task,
      TaskSortField,
      has_subtitle_predicate,
@@ -466,7 +467,7 @@ index 0c276db07ac3ed2939ee4212df055c763547ebe7..8cbd2e24bf0a1a479b9d67cd97d7a942
  )
  
  if TYPE_CHECKING:
-@@ -118,7 +121,11 @@ def _media_file_uncensored_predicate() -> ColumnElement[bool]:
+@@ -165,7 +168,11 @@ def _media_file_uncensored_predicate() -> ColumnElement[bool]:
      entry_uncensored = exists().where(
          col(Metadata.id) == col(MediaFile.metadata_id), col(Metadata.content_type) == ContentType.UNCENSORED
      )
@@ -479,7 +480,7 @@ index 0c276db07ac3ed2939ee4212df055c763547ebe7..8cbd2e24bf0a1a479b9d67cd97d7a942
  
  
  def _apply_media_phase_filters(
-@@ -135,12 +142,12 @@ def _apply_media_phase_filters(
+@@ -182,12 +189,12 @@ def _apply_media_phase_filters(
          flag = has_subtitle_predicate()
          stmt = stmt.where(flag if has_subtitle else ~flag)
      if mosaic is not None:
@@ -494,7 +495,7 @@ index 0c276db07ac3ed2939ee4212df055c763547ebe7..8cbd2e24bf0a1a479b9d67cd97d7a942
      if content_type is not None:
          stmt = stmt.where(_media_file_entry_type_predicate(content_type))
      return stmt
-@@ -152,9 +159,21 @@ def _metadata_linked_file_exists(*extra: ColumnElement[bool]) -> ColumnElement[b
+@@ -199,9 +206,21 @@ def _metadata_linked_file_exists(*extra: ColumnElement[bool]) -> ColumnElement[b
  
  def _metadata_uncensored_predicate() -> ColumnElement[bool]:
      """条目无码: 类型为无码, 或存在带无码标记的文件. 没有挂载文件也成立."""
@@ -518,9 +519,9 @@ index 0c276db07ac3ed2939ee4212df055c763547ebe7..8cbd2e24bf0a1a479b9d67cd97d7a942
      )
  
  
-@@ -310,6 +329,12 @@ class MediaFileUpdates(TypedDict, total=False):
-     status: MediaFileStatus
+@@ -366,6 +385,12 @@ class MediaFileUpdates(TypedDict, total=False):
      metadata_id: int | None
+     definition: str | None
      has_external_subtitle: bool
 +    watermark_mode: WatermarkMode
 +    watermark_subtitle: bool | None
@@ -532,7 +533,7 @@ index 0c276db07ac3ed2939ee4212df055c763547ebe7..8cbd2e24bf0a1a479b9d67cd97d7a942
  
  class LibraryUpdates(TypedDict, total=False):
 diff --git a/src/amane/db/repos/media.py b/src/amane/db/repos/media.py
-index 757c84a23c2d94951cdbfacb9680e96be3672c95..49cabcc611b30a3fd22406250e7d6c398dc7d936 100644
+index 89967fd69bdd2b4de9b22c88463584caaba9e189..19b56c4c144be1c305eda99954d59e1c781627a7 100644
 --- a/src/amane/db/repos/media.py
 +++ b/src/amane/db/repos/media.py
 @@ -7,11 +7,29 @@ from sqlalchemy.sql.functions import count
@@ -563,7 +564,7 @@ index 757c84a23c2d94951cdbfacb9680e96be3672c95..49cabcc611b30a3fd22406250e7d6c39
 +    protected_watermark_fields,
 +    watermark_state,
 +)
- from .base import RepositoryMixinBase, chunks
+ from .base import RepositoryMixinBase, acquire_write_lock, chunks
  
  
 @@ -29,11 +47,14 @@ def _apply_path_phase(media: MediaFile) -> None:
@@ -584,8 +585,8 @@ index 757c84a23c2d94951cdbfacb9680e96be3672c95..49cabcc611b30a3fd22406250e7d6c39
  
  
  class MetadataFilesSummary(NamedTuple):
-@@ -210,12 +231,65 @@ class MediaRepoMixin(RepositoryMixinBase):
-                 media.metadata_id = updates["metadata_id"]
+@@ -219,6 +240,18 @@ class MediaRepoMixin(RepositoryMixinBase):
+                 media.definition = updates["definition"]
              if "has_external_subtitle" in updates:
                  media.has_external_subtitle = updates["has_external_subtitle"]
 +            if "watermark_mode" in updates:
@@ -603,8 +604,9 @@ index 757c84a23c2d94951cdbfacb9680e96be3672c95..49cabcc611b30a3fd22406250e7d6c39
              media.updated_at = _utcnow()
              session.add(media)
              await session.commit()
+@@ -249,6 +282,46 @@ class MediaRepoMixin(RepositoryMixinBase):
              await session.refresh(media)
-             return media
+             return MediaFilePathWrite(updated=media, occupant=None)
  
 +    async def update_media_watermarks(
 +        self,
@@ -615,9 +617,8 @@ index 757c84a23c2d94951cdbfacb9680e96be3672c95..49cabcc611b30a3fd22406250e7d6c39
 +        organized_outputs: str | None = None,
 +    ) -> WatermarkUpdateResult | None:
 +        """水印设置与其模式在同一事务保存; 相同设置不刷新更新时间."""
-+        async with self._session() as session:
-+            connection = await session.connection()
-+            await connection.exec_driver_sql("BEGIN IMMEDIATE")
++        async with self._write_session() as session:
++            await acquire_write_lock(session)
 +            media = await session.get(MediaFile, media_id)
 +            if media is None:
 +                return None
@@ -648,13 +649,13 @@ index 757c84a23c2d94951cdbfacb9680e96be3672c95..49cabcc611b30a3fd22406250e7d6c39
 +            return WatermarkUpdateResult(media=media, changed=changed)
 +
      async def delete_media_file(self, media_id: int) -> bool:
-         async with self._session() as session:
+         async with self._write_session() as session:
              media = await session.get(MediaFile, media_id)
 diff --git a/src/amane/db/repos/metadata.py b/src/amane/db/repos/metadata.py
-index bd732b18a93fe2dd1a8f356139d23892b81ff7f3..08ef15d9240a1d9956941451168f6e54d959cd4d 100644
+index cbcdc5d2f1038fd50f9a79916d5404e47ff4dbd8..07bea3407c3702de68322c15e0c32f742f3830c7 100644
 --- a/src/amane/db/repos/metadata.py
 +++ b/src/amane/db/repos/metadata.py
-@@ -29,6 +29,8 @@ from ..models import (
+@@ -31,6 +31,8 @@ from ..models import (
      SortOrder,
      Studio,
      has_subtitle_predicate,
@@ -663,7 +664,7 @@ index bd732b18a93fe2dd1a8f356139d23892b81ff7f3..08ef15d9240a1d9956941451168f6e54
      metadata_number_predicate,
      metadata_vr_predicate,
  )
-@@ -236,12 +238,12 @@ class MetadataRepoMixin(RepositoryMixinBase):
+@@ -257,12 +259,12 @@ class MetadataRepoMixin(RepositoryMixinBase):
          elif has_subtitle is False:
              conditions.append(~_metadata_linked_file_exists(has_subtitle_predicate()))
          if mosaic is not None:
@@ -823,7 +824,7 @@ index 0000000000000000000000000000000000000000..bb5c4cff8833d176e25cc05ec4b6f6c4
 +        media.watermark_definition = update.definition
 +        media.watermark_definition_locked = True
 diff --git a/src/amane/handlers/file.py b/src/amane/handlers/file.py
-index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b5906aec0d2 100644
+index 8b5573a802cbf5bfd686980b9c4ee1be2e156433..564df7cef0a999849e88d744b5d24f2384fdbedc 100644
 --- a/src/amane/handlers/file.py
 +++ b/src/amane/handlers/file.py
 @@ -11,6 +11,7 @@ from PIL import Image
@@ -834,7 +835,7 @@ index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b59
  from ..enums import ActorGender, LibraryResource, LinkMode
  from ..library import MEDIA_EXTENSIONS, LibraryFileKind, LibraryScan, ancestor_dirs, prune_empty_dirs
  from ..library.rules import is_in_trash
-@@ -38,9 +39,18 @@ from ..organize import (
+@@ -39,9 +40,18 @@ from ..organize import (
      video_dest,
  )
  from ..organize.link import create_video_link
@@ -855,7 +856,7 @@ index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b59
  from ..utils.threads import existing_disk_path, in_thread, path_is_dir
  from ._common import LibraryTaskLocks, refresh_external_subtitle
  from .models import (
-@@ -71,6 +81,7 @@ class FileOperationsResult:
+@@ -72,6 +82,7 @@ class FileOperationsResult:
      """CONFLICT 时被占用的目标路径."""
      subtitle_conflicts: list[SubtitleConflict] = field(default_factory=list)
      error: str | None = None
@@ -863,7 +864,7 @@ index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b59
  
  
  async def execute_file_operations(
-@@ -89,6 +100,9 @@ async def execute_file_operations(
+@@ -90,6 +101,9 @@ async def execute_file_operations(
      safe_dirs: Sequence[Path] | None = (),
      watermark_dir: Path | None = None,
      actor_genders: dict[str, ActorGender] | None = None,
@@ -873,7 +874,7 @@ index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b59
  ) -> FileOperationsResult:
      """``file_info`` 由渲染路径的那一次 ``parse_file_info`` 产出, 必须带上 ``has_external_subtitle``.
  
-@@ -112,26 +126,39 @@ async def execute_file_operations(
+@@ -114,26 +128,39 @@ async def execute_file_operations(
          return FileOperationsResult(outcome=PlaceOutcome.FAILED, error=check.error)
  
      # 下载图片; 水印打在库路径副本上, 不能修改 Resource 原图.
@@ -916,7 +917,7 @@ index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b59
      # 发现字幕: 必须在视频移动前检查同目录.
      subtitles: list[Path] = []
      if library is not None:
-         subtitles = await discover_subtitles(source_path, library.subtitle_extensions, file_info)
+         subtitles = await discover_subtitles(source_path, library.subtitle_extensions)
 +        known = {path_key(path) for path in subtitles}
 +        extensions = {extension.lower() for extension in library.subtitle_extensions}
 +        subtitles.extend(
@@ -925,7 +926,7 @@ index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b59
  
      org_result = await execute_organize(
          source=source_path,
-@@ -141,7 +168,7 @@ async def execute_file_operations(
+@@ -143,7 +170,7 @@ async def execute_file_operations(
      )
  
      if org_result.outcome is PlaceOutcome.CONFLICT:
@@ -934,7 +935,7 @@ index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b59
  
      # 写链接; 失败仍带 dest, 以便回写 MediaFile.path.
      if org_result.outcome is PlaceOutcome.PLACED and org_result.dest and paths.link is not None:
-@@ -160,19 +187,31 @@ async def execute_file_operations(
+@@ -162,19 +189,31 @@ async def execute_file_operations(
                      actor_genders=actor_genders,
                  )
              except ValueError as e:
@@ -969,7 +970,7 @@ index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b59
          subtitle_conflicts = await place_subtitles(
              subtitles,
              video_source=source_path,
-@@ -185,15 +224,22 @@ async def execute_file_operations(
+@@ -187,15 +226,22 @@ async def execute_file_operations(
              link_dir=paths.link.parent if paths.link is not None else None,
              link_name=paths.link.stem if paths.link is not None else None,
              actor_genders=actor_genders,
@@ -994,7 +995,7 @@ index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b59
  
  
  async def apply_file_operations(
-@@ -223,7 +269,8 @@ async def apply_file_operations(
+@@ -225,7 +271,8 @@ async def apply_file_operations(
  
      # 渲染路径后执行落盘.
      ext = Path(media_file.path).suffix.lstrip(".")
@@ -1004,7 +1005,7 @@ index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b59
      actor_genders = {a.name: a.gender for a in await repo.get_actors_by_names(metadata.actors)}
      paths = resolve_paths(
          library,
-@@ -234,7 +281,35 @@ async def apply_file_operations(
+@@ -236,7 +283,35 @@ async def apply_file_operations(
          safe_dirs=safe_dirs,
          actor_genders=actor_genders,
      )
@@ -1041,7 +1042,7 @@ index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b59
          media_file,
          metadata,
          paths,
-@@ -250,7 +325,24 @@ async def apply_file_operations(
+@@ -252,7 +327,24 @@ async def apply_file_operations(
          safe_dirs=safe_dirs,
          watermark_dir=watermark_dir,
          actor_genders=actor_genders,
@@ -1066,7 +1067,7 @@ index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b59
  
  
  async def commit_organized_media_file(
-@@ -287,6 +379,15 @@ async def commit_organized_media_file(
+@@ -291,6 +383,15 @@ async def commit_organized_media_file(
          occupant_updates["oshash"] = media.oshash
      if occupant.number is None and media.number is not None:
          occupant_updates["number"] = media.number
@@ -1082,7 +1083,7 @@ index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b59
      if occupant_updates:
          await repo.update_media_file(occupant.id, **occupant_updates)
      await repo.delete_media_file(media.id)
-@@ -401,11 +502,13 @@ def _place_library_images(
+@@ -403,11 +504,13 @@ def _place_library_images(
      file_info: FileInfo | None,
      content_type: ContentType,
      watermark_dir: Path | None,
@@ -1097,7 +1098,7 @@ index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b59
      if thumb_local is not None:
          if LibraryResource.thumb in kinds:
              paths.thumb.parent.mkdir(parents=True, exist_ok=True)
-@@ -417,9 +520,11 @@ def _place_library_images(
+@@ -419,9 +522,11 @@ def _place_library_images(
                  content_type=content_type,
                  watermark_dir=watermark_dir,
              )
@@ -1109,7 +1110,7 @@ index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b59
  
      if LibraryResource.poster in kinds:
          if poster_local is not None:
-@@ -432,6 +537,7 @@ def _place_library_images(
+@@ -434,6 +539,7 @@ def _place_library_images(
                  content_type=content_type,
                  watermark_dir=watermark_dir,
              )
@@ -1117,7 +1118,7 @@ index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b59
          elif (
              thumb_local is not None
              and config is not None
-@@ -439,27 +545,39 @@ def _place_library_images(
+@@ -441,27 +547,39 @@ def _place_library_images(
              and allows_poster_crop(content_type)
          ):
              paths.poster.parent.mkdir(parents=True, exist_ok=True)
@@ -1144,10 +1145,10 @@ index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b59
              _copy_library_image(p, paths.extrafanart_dir / name, config=config)
 +            outputs.append(OutputPath(kind="extrafanart", path=paths.extrafanart_dir / name))
  
-     # 叠加水印 (thumb / poster).
+     # 叠加水印 (thumb / poster). 无配置时按水印默认关闭处理.
      wm = config.watermark if config is not None else WatermarkConfig()
-     if wm.enabled and file_info is not None:
-         jpeg_quality = config.scraping.jpeg_quality if config is not None else 95
+     if config is not None and wm.enabled and file_info is not None:
+         jpeg_quality = config.scraping.jpeg_quality
 -        if LibraryResource.thumb in kinds and paths.thumb.exists() and not converted_thumb:
 +        written = {output.kind for output in outputs}
 +        if (
@@ -1159,7 +1160,7 @@ index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b59
              apply_cover_watermarks_from_info(
                  paths.thumb,
                  file_info,
-@@ -469,7 +587,7 @@ def _place_library_images(
+@@ -471,7 +589,7 @@ def _place_library_images(
                  scale=wm.scale,
                  corners=wm.corners,
              )
@@ -1168,7 +1169,7 @@ index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b59
              apply_cover_watermarks_from_info(
                  paths.poster,
                  file_info,
-@@ -479,6 +597,7 @@ def _place_library_images(
+@@ -481,6 +599,7 @@ def _place_library_images(
                  scale=wm.scale,
                  corners=wm.corners,
              )
@@ -1176,7 +1177,7 @@ index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b59
  
  
  async def _download_images_via_store(
-@@ -492,7 +611,10 @@ async def _download_images_via_store(
+@@ -494,7 +613,10 @@ async def _download_images_via_store(
      content_type: ContentType,
      watermark_dir: Path | None = None,
      library: Library | None = None,
@@ -1188,7 +1189,7 @@ index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b59
      """优先用 Resource 已有文件; 缺失则现场 acquire.
  
      剧照文件名在这里渲染: 补零宽度取决于本轮剧照数量, 只有拿到文件列表后才定得下来.
-@@ -526,6 +648,36 @@ async def _download_images_via_store(
+@@ -528,6 +650,36 @@ async def _download_images_via_store(
              priority = list(extrafanart_by_site.keys())
              extrafanart = await store.acquire_extrafanart(extrafanart_by_site, priority, client)
  
@@ -1225,7 +1226,7 @@ index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b59
      # 名字与源文件成对落地: 文件名模板只能在这里渲染, 宽度取决于本轮张数.
      extrafanart_targets: list[tuple[str, Path]] = []
      if extrafanart:
-@@ -533,7 +685,7 @@ async def _download_images_via_store(
+@@ -535,7 +687,7 @@ async def _download_images_via_store(
          names = render_extrafanart_names(template or EXTRAFANART_NAME_TEMPLATE_DEFAULT, paths.context, len(extrafanart))
          extrafanart_targets = list(zip(names, extrafanart, strict=True))
  
@@ -1234,7 +1235,7 @@ index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b59
          paths,
          thumb_local=thumb_local,
          poster_local=poster_local,
-@@ -544,6 +696,7 @@ async def _download_images_via_store(
+@@ -546,6 +698,7 @@ async def _download_images_via_store(
          file_info=file_info,
          content_type=content_type,
          watermark_dir=watermark_dir,
@@ -1243,7 +1244,7 @@ index ecf5efabab129bbedd7fa51397f26d87a2ee9ab9..23e239f0e7101d6cd3fd80f890ae6b59
  
  
 diff --git a/src/amane/media/images.py b/src/amane/media/images.py
-index b9fedd573464253f513be3093fef78e8285be079..d3c015ab45c9ec704ed28784ac3ca4578a451e60 100644
+index 86a07b04eb21a76e8512ac736421c3d3d282f467..d5f5c9d781f04a097daba2000129c086522f27e1 100644
 --- a/src/amane/media/images.py
 +++ b/src/amane/media/images.py
 @@ -8,7 +8,7 @@ import structlog
@@ -1255,7 +1256,7 @@ index b9fedd573464253f513be3093fef78e8285be079..d3c015ab45c9ec704ed28784ac3ca457
  from .watermarks import load_stamp
  
  logger = structlog.get_logger()
-@@ -373,11 +373,11 @@ def apply_cover_watermarks_from_info(
+@@ -367,11 +367,11 @@ def apply_cover_watermarks_from_info(
      corners: Mapping[WatermarkKind, WatermarkCorner] | None = None,
      preserve_details: bool = False,
  ) -> bool:
@@ -1270,7 +1271,7 @@ index b9fedd573464253f513be3093fef78e8285be079..d3c015ab45c9ec704ed28784ac3ca457
          definition=info.definition,
          jpeg_quality=jpeg_quality,
 diff --git a/src/amane/media/nfo.py b/src/amane/media/nfo.py
-index 4910e08f5560878335c726655ba23054ba572e70..2bace74a8387ba5888615b13f44a4b325b72bb91 100644
+index 9549789ef82a3118ef7b30a92c5bc6b335d9c56e..c0d3eafd4cef8e0b5af2be4ff41a602fe9e459ba 100644
 --- a/src/amane/media/nfo.py
 +++ b/src/amane/media/nfo.py
 @@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
@@ -1318,10 +1319,10 @@ index 4910e08f5560878335c726655ba23054ba572e70..2bace74a8387ba5888615b13f44a4b32
          for element in ("tag", "genre"):
              for label in labels:
 diff --git a/src/amane/organize/subtitles.py b/src/amane/organize/subtitles.py
-index dea692c8461d5d50c76fae8fe98e450e85821736..d99df04bedaf0f059ee4cc0669a434c537336996 100644
+index 37be3ca21bbea22aa7a9580209b3686a17f3bfb5..d88bdedf7280f73af4469480073aab95e95c16d1 100644
 --- a/src/amane/organize/subtitles.py
 +++ b/src/amane/organize/subtitles.py
-@@ -65,6 +65,7 @@ def place_subtitles(
+@@ -59,6 +59,7 @@ def place_subtitles(
      link_dir: Path | None = None,
      link_name: str | None = None,
      actor_genders: Mapping[str, ActorGender] | None = None,
@@ -1329,7 +1330,7 @@ index dea692c8461d5d50c76fae8fe98e450e85821736..d99df04bedaf0f059ee4cc0669a434c5
  ) -> list[SubtitleConflict]:
      """失败与冲突只记日志, 不抛异常; 返回被占用而跳过的字幕源与其目标."""
      conflicted: list[SubtitleConflict] = []
-@@ -92,7 +93,8 @@ def place_subtitles(
+@@ -86,7 +87,8 @@ def place_subtitles(
          )
          match result.outcome:
              case PlaceOutcome.PLACED:
@@ -1685,13 +1686,13 @@ index 0000000000000000000000000000000000000000..a3f9347c838fceaa8749320754adadd2
 +            logger.warning("旧整理产物删除失败", path=str(old.path), error=str(exc))
 +    return OutputSnapshot(number=previous.number, outputs=[*remaining, *current]).model_dump_json()
 diff --git a/src/amane/parsing/__init__.py b/src/amane/parsing/__init__.py
-index 609c363130b6c2554d781c35588aed060b4bdf4b..115abf8f1b228cf310b6dc61d3e6e1dc1d25ec62 100644
+index 9986d5bbf45c864f3748fcf9bd40d55b965ec2b4..45a79818b970a8fc363ccd310f732f1c29391850 100644
 --- a/src/amane/parsing/__init__.py
 +++ b/src/amane/parsing/__init__.py
-@@ -12,10 +12,14 @@ from .file_info import (
-     FilePhaseSummary,
+@@ -13,10 +13,14 @@ from .file_info import (
      Mosaic,
      MosaicNature,
+     SubtitleIndex,
 +    WatermarkField,
 +    WatermarkMode,
      canonical_definition,
@@ -1700,13 +1701,13 @@ index 609c363130b6c2554d781c35588aed060b4bdf4b..115abf8f1b228cf310b6dc61d3e6e1dc
 +    file_mosaic_nature,
      file_phase_from_path,
 +    file_shows_uncensored,
+     has_subtitle_in_dir,
      infer_content_type,
      is_amateur,
-     is_uncensored,
-@@ -41,10 +45,14 @@ __all__ = [
-     "FilePhaseSummary",
+@@ -45,10 +49,14 @@ __all__ = [
      "Mosaic",
      "MosaicNature",
+     "SubtitleIndex",
 +    "WatermarkField",
 +    "WatermarkMode",
      "canonical_definition",
@@ -1715,14 +1716,14 @@ index 609c363130b6c2554d781c35588aed060b4bdf4b..115abf8f1b228cf310b6dc61d3e6e1dc
 +    "file_mosaic_nature",
      "file_phase_from_path",
 +    "file_shows_uncensored",
+     "has_subtitle_in_dir",
      "infer_content_type",
      "is_amateur",
-     "is_uncensored",
 diff --git a/src/amane/parsing/file_info.py b/src/amane/parsing/file_info.py
-index 93d4d5a39335efc720382bc0f213aeb8f784f730..c38a47875625ea74446ed5a630803bc4a1d33d72 100644
+index 82bedc502450105ccac6bc04051aa8e36a4f319e..740963c0888a47a2d290513f3422a9f91571bb41 100644
 --- a/src/amane/parsing/file_info.py
 +++ b/src/amane/parsing/file_info.py
-@@ -16,7 +16,7 @@ from collections.abc import Iterable
+@@ -16,7 +16,7 @@ from collections.abc import Collection, Iterable
  from dataclasses import dataclass
  from enum import StrEnum
  from pathlib import Path
@@ -1776,7 +1777,7 @@ index 93d4d5a39335efc720382bc0f213aeb8f784f730..c38a47875625ea74446ed5a630803bc4
  
  
  @dataclass(frozen=True)
-@@ -400,6 +415,18 @@ def mosaic_nature(mosaic: Mosaic | None, content_type: ContentType | None) -> Mo
+@@ -535,6 +550,18 @@ def mosaic_nature(mosaic: Mosaic | None, content_type: ContentType | None) -> Mo
      return None
  
  
@@ -1795,7 +1796,7 @@ index 93d4d5a39335efc720382bc0f213aeb8f784f730..c38a47875625ea74446ed5a630803bc4
  def max_definition(values: Iterable[str | None]) -> str | None:
      """按 DEFINITION_VALUES 顺序取最高档; 未知值忽略."""
      rank = {name: index for index, name in enumerate(DEFINITION_VALUES)}
-@@ -421,8 +448,22 @@ def summarize_file_phases(phases: Iterable[FilePhase], content_type: ContentType
+@@ -556,8 +583,22 @@ def summarize_file_phases(phases: Iterable[FilePhase], content_type: ContentType
      mosaic_present = {phase["mosaic"] for phase in items if phase["mosaic"] is not None}
      return FilePhaseSummary(
          has_subtitle=any(phase["has_subtitle"] for phase in items),
@@ -2013,23 +2014,31 @@ index 0000000000000000000000000000000000000000..bc77436209caef87bfb309b2ceccf193
 +        engine.dispose()
 diff --git a/tests/db/test_liu1443452494_watermarks.py b/tests/db/test_liu1443452494_watermarks.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..ef28e8bb8cb7d4a34e8c8f3a6c0828f357ec90d1
+index 0000000000000000000000000000000000000000..35fd7f045a8b8ad82b756db7a7aeb4ed5c21784c
 --- /dev/null
 +++ b/tests/db/test_liu1443452494_watermarks.py
-@@ -0,0 +1,185 @@
+@@ -0,0 +1,250 @@
 +"""人工水印的部分更新、否定值、自动恢复及查询一致性."""
 +
 +import asyncio
 +from pathlib import Path
++from typing import TYPE_CHECKING, Literal
 +
 +import pytest
 +from pydantic import ValidationError
++from sqlalchemy import event
 +
 +from amane.api.models.media import to_media_file_response
 +from amane.db.models import MediaFile
 +from amane.db.repository import Repository
 +from amane.db.watermarks import WatermarkUpdate, apply_watermark_update, effective_file_info, watermark_state
 +from amane.parsing import ContentType, Mosaic, MosaicNature, WatermarkField, WatermarkMode, parse_file_info
++from tests.db.test_write_queue import ObservedWriteLock
++from tests.helpers import LOAD_TOLERANT_TIMEOUT
++
++if TYPE_CHECKING:
++    from sqlalchemy.ext.asyncio import AsyncEngine
++    from sqlalchemy.pool import ConnectionPoolEntry, PoolProxiedConnection
 +
 +
 +@pytest.mark.parametrize(
@@ -2188,6 +2197,63 @@ index 0000000000000000000000000000000000000000..ef28e8bb8cb7d4a34e8c8f3a6c0828f3
 +    assert not untouched.has_subtitle
 +    summary = (await repo.summarize_media_by_metadata([metadata]))[metadata.id]
 +    assert summary.file_count == 2 and summary.phase.has_subtitle and summary.phase.definition == "4K"
++
++
++@pytest.mark.asyncio
++@pytest.mark.parametrize("outcome", ["saved", "cancelled", "missing"], ids=["保存成功", "等待期间取消", "记录不存在"])
++async def test_watermark_writes_wait_before_checkout(
++    resource_engine: AsyncEngine, tmp_path: Path, outcome: Literal["saved", "cancelled", "missing"]
++) -> None:
++    """水印写入在取得连接前排队；取消或记录不存在时保持原值并释放队列。"""
++    lock = ObservedWriteLock()
++    repo = Repository(resource_engine, write_lock=lock)
++    media = await repo.create_media_file(1, path=str(tmp_path / "MIDV-123.mp4"))
++    assert media.id is not None
++    previous = watermark_state(media, ContentType.CENSORED)
++    checked_out = asyncio.Event()
++
++    def checkout(_dbapi_connection: object, _entry: ConnectionPoolEntry, _proxy: PoolProxiedConnection) -> None:
++        task = asyncio.current_task()
++        if task is not None and task.get_name() == "人工水印写入":
++            checked_out.set()
++
++    event.listen(resource_engine.sync_engine, "checkout", checkout)
++    try:
++        async with asyncio.timeout(LOAD_TOLERANT_TIMEOUT), asyncio.TaskGroup() as tasks, lock:
++            writing = tasks.create_task(
++                repo.update_media_watermarks(
++                    -1 if outcome == "missing" else media.id,
++                    WatermarkUpdate(mode=WatermarkMode.MANUAL, definition="4K"),
++                ),
++                name="人工水印写入",
++            )
++            await lock.expect_waiter(writing)
++            assert not checked_out.is_set(), "水印写入在取得共享锁之前借用了连接"
++            current = await repo.get_media_file(media.id)
++            assert current is not None and watermark_state(current, ContentType.CENSORED) == previous
++            if outcome == "cancelled":
++                writing.cancel()
++                with pytest.raises(asyncio.CancelledError):
++                    await writing
++        current = await repo.get_media_file(media.id)
++        assert current is not None
++        if outcome == "saved":
++            result = writing.result()
++            assert result is not None and result.changed
++            assert current.watermark_definition == "4K" and current.watermark_definition_locked
++        else:
++            assert watermark_state(current, ContentType.CENSORED) == previous
++            if outcome == "missing":
++                assert writing.result() is None
++            else:
++                assert not checked_out.is_set()
++        async with asyncio.timeout(LOAD_TOLERANT_TIMEOUT):
++            following = await repo.update_media_watermarks(
++                media.id, WatermarkUpdate(mode=WatermarkMode.MANUAL, has_subtitle=True)
++            )
++        assert following is not None and following.media.has_subtitle
++    finally:
++        event.remove(resource_engine.sync_engine, "checkout", checkout)
 +
 +
 +def test_manual_mode_does_not_protect_unchanged_fields() -> None:
@@ -2520,10 +2586,10 @@ index 0000000000000000000000000000000000000000..14caed7eb9b55fe64ce70ddfffd681a8
 +    assert "中文字幕" not in [node.text for node in nfo.findall("tag")]
 diff --git a/tests/media/test_liu1443452494_watermarks.py b/tests/media/test_liu1443452494_watermarks.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..9fdddff8de4701093db6d970e90f8f446a8f12e6
+index 0000000000000000000000000000000000000000..0ebd7778b28eb5780189bc397989b75c5a7864b9
 --- /dev/null
 +++ b/tests/media/test_liu1443452494_watermarks.py
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,74 @@
 +"""人工设置在 NFO 与实际图片角标中保持一致."""
 +
 +from pathlib import Path
@@ -2578,7 +2644,9 @@ index 0000000000000000000000000000000000000000..9fdddff8de4701093db6d970e90f8f44
 +    poster = tmp_path / "poster.jpg"
 +    Image.new("RGB", (300, 200), "blue").save(poster)
 +    original = poster.read_bytes()
-+    changed = apply_cover_watermarks_from_info(poster, info, metadata.content_type, watermark_dir=stamps, scale=0.1)
++    changed = apply_cover_watermarks_from_info(
++        poster, info, metadata.content_type, jpeg_quality=95, watermark_dir=stamps, scale=0.1
++    )
 +    assert changed is (nature is not MosaicNature.CENSORED)
 +    if nature is MosaicNature.CENSORED:
 +        assert poster.read_bytes() == original
@@ -3062,10 +3130,10 @@ index 0000000000000000000000000000000000000000..a07b0e5fc6317630da060654912551fd
 +  return changed ? update : null;
 +}
 diff --git a/web/src/i18n/locales/en/metadata.json b/web/src/i18n/locales/en/metadata.json
-index 4aba35f751238502428f97e50f465b16ec6397d0..2d8798aa8007fa7de1babe32c63e62b7b421b077 100644
+index bc5b2ba12297317ed3d00afc680d27e725b9c09d..68720080ce50698afdcdd620d424445e44cd2179 100644
 --- a/web/src/i18n/locales/en/metadata.json
 +++ b/web/src/i18n/locales/en/metadata.json
-@@ -423,6 +423,24 @@
+@@ -450,6 +450,24 @@
      "loadImages": "Load images",
      "loadAllImages": "Load all images"
    },
@@ -3091,10 +3159,10 @@ index 4aba35f751238502428f97e50f465b16ec6397d0..2d8798aa8007fa7de1babe32c63e62b7
      "manage": "Field Locks",
      "all": "Lock All",
 diff --git a/web/src/i18n/locales/zh-CN/metadata.json b/web/src/i18n/locales/zh-CN/metadata.json
-index aab1296b933a1d69f73ee5a587b022092a370893..01484361503a51db40e12c484d4a9199f7ef2ad0 100644
+index 7683ee5028ea758e418584aedc28a95bae0c1286..cdea48b48d352fff130ddeb57d77ba8597412dd0 100644
 --- a/web/src/i18n/locales/zh-CN/metadata.json
 +++ b/web/src/i18n/locales/zh-CN/metadata.json
-@@ -396,6 +396,24 @@
+@@ -419,6 +419,24 @@
      "loadImages": "加载图片",
      "loadAllImages": "加载全部图片"
    },
@@ -3120,10 +3188,10 @@ index aab1296b933a1d69f73ee5a587b022092a370893..01484361503a51db40e12c484d4a9199
      "manage": "字段锁定",
      "all": "全部锁定",
 diff --git a/web/src/routes/meta.$metadataId.tsx b/web/src/routes/meta.$metadataId.tsx
-index 9442824bedfd13b19ac3f612293bcf79c795d79a..13cb22bfd69206e48bffa80b8ac17a4a7056a620 100644
+index b710718f92c7a2bf036aaf9d47ec3d8dea581a36..0c7a7ad8e3bc84cd3fbdac029cffcf8297ecb5ea 100644
 --- a/web/src/routes/meta.$metadataId.tsx
 +++ b/web/src/routes/meta.$metadataId.tsx
-@@ -64,6 +64,7 @@ import { VrBadge } from "@/components/media/vr-badge";
+@@ -67,6 +67,7 @@ import { VrBadge } from "@/components/media/vr-badge";
  import { FanartLightbox, FanartStrip } from "@/components/media/fanart-lightbox";
  import { FilePhaseBadges, FilePhaseOverlay } from "@/components/media/file-phase-badges";
  import { PosterCropDialog } from "@/components/media/poster-crop-dialog";
@@ -3131,7 +3199,7 @@ index 9442824bedfd13b19ac3f612293bcf79c795d79a..13cb22bfd69206e48bffa80b8ac17a4a
  import { MergeDialog } from "@/components/metadata/merge-dialog";
  import { type JSONSchemaObject, resolveSchema } from "@/components/schema-form/schema";
  import { SchemaForm } from "@/components/schema-form/schema-form";
-@@ -832,6 +833,12 @@ function TitleDetailPage() {
+@@ -863,6 +864,12 @@ function TitleDetailPage() {
              >
                {t("common:actions.edit")}
              </Button>

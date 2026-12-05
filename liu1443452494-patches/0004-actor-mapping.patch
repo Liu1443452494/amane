@@ -1,29 +1,29 @@
 diff --git a/docs/dev/data-model.md b/docs/dev/data-model.md
-index 6cbd493316ead502f6369901f86d3a2c7c5c5076..43607ed015f821856e759aa84ed198b59350597a 100644
+index 30732f812273ecb9accfb6bb791624aaa3303ca2..ff87fd354277a5ef28b8b05be4b2d348d84d76c2 100644
 --- a/docs/dev/data-model.md
 +++ b/docs/dev/data-model.md
-@@ -141,6 +141,8 @@ PATCH 三态: **省略键** = 不更新 (`exclude_unset`); **显式值** = 写
+@@ -140,6 +140,8 @@ PATCH 三态: **省略键** = 不更新 (`exclude_unset`); **显式值** = 写
  
  `Metadata` 上的 `actors` / `tags` / `directors` (JSON list) 与 `studio` / `publisher` / `series` (标量) **仍是刮削聚合、NFO、路径模板的真值来源**. 分类实体表 + 关联表是**查询投影**: `upsert_metadata` / `update_metadata` 写入后重建 (按 name get-or-create; list 字段带 `position` 保序, 值等于真值列表下标).
  
 +影片刮削在写入前经 `src/amane/liu1443452494_actor_mapping.py::map_actor_names` 读取数据目录的 `mapping_actor.xml`; 唯一匹配转换为标准名, 原名交给现有别名解析. 歧义与未匹配保留原始输入, raw 快照不变; 每次读取支持用户更新文件.
 +
- 写入时先清洗 `Metadata.actors` 的 `name(alias1, alias2)` 形式: 展示名留真值, 别名并入对应演员的 `ActorAlias` 行. 每个名字经 `resolve_actor_by_name` 解析 (展示名精确命中 → 别名唯一命中 → 歧义 / 无命中以名字本身为展示名新建实体), 因此站点给的**裸别名**会折到已认定演员, 不再另建重复实体; block 判定在解析前后各执行一次. 影片名单顺序由第一成功源锁定, 其后已抓源按展示名填空性别. 写入时若带 `FilmActor.gender`, 只对 `Actor.gender == unknown` 且 gender 未锁的行填空, 不覆盖已有值, 不写入 `field_sources`. `Metadata.actors` 存库始终是展示名, 站点 `raw` 快照保留原始带括号形式.
+ 写入时先清洗 `Metadata.actors` 的 `name(alias1, alias2)` 形式: 展示名留真值, 别名并入对应演员的 `ActorAlias` 行. 名字已在爬虫侧收成落库取值 (见 [crawlers.md](crawlers.md) 影片出演者), 聚合与落库拿到的是同一份规范名. 每个名字经 `resolve_actor_by_name` 解析 (展示名精确命中 → 别名唯一命中 → 歧义 / 无命中以名字本身为展示名新建实体), 因此站点给的**裸别名**会折到已认定演员, 不再另建重复实体; block 判定在解析前后各执行一次. 影片名单顺序由第一成功源锁定, 其后已抓源按展示名填空性别. 写入时若带 `FilmActor.gender`, 只对 `Actor.gender == unknown` 且 gender 未锁的行填空, 不覆盖已有值, 不写入 `field_sources`. `Metadata.actors` 存库始终是展示名, 站点 `raw` 快照保留原始带括号形式.
  
  用户对爬取侧分类的改名 / 合并 / 删除意图落在 `FacetRule` (按 `(kind, source_name)` 唯一), **不**修改投影表本身:
 diff --git a/src/amane/handlers/scrape.py b/src/amane/handlers/scrape.py
-index 2cb20215523884a2b15a269e5f6a9d29696d0c2e..b5b38a8db9247909155f26ef6366be0f9e3a6612 100644
+index 087ce7f02c00f5c167b98dfdf9f0b2b325059f2c..ae247d8df348c2df9da531f6321b3710a3de2bae 100644
 --- a/src/amane/handlers/scrape.py
 +++ b/src/amane/handlers/scrape.py
-@@ -8,6 +8,7 @@ from ..crawlers.models import SearchQuery
- from ..crawlers.site_roles import builtin_descriptors
+@@ -17,6 +17,7 @@ from ..crawlers.site_roles import builtin_descriptors
+ from ..db.facet_rules import RulesByKind
  from ..db.models import TaskType
  from ..enums import ActorGender, MetadataField
 +from ..liu1443452494_actor_mapping import map_actor_names
  from ..media import materialize_images
  from ..observability import current
  from ..observability.models import SiteOutcomeKind
-@@ -173,7 +174,7 @@ class ScrapeHandler(TaskHandler[ScrapePayload, ScrapeResult]):
+@@ -183,7 +184,7 @@ class ScrapeHandler(TaskHandler[ScrapePayload, ScrapeResult]):
          await self.report_progress(len(SCALAR_FIELDS) + 1, progress_total, "materialize")
  
          # 写库并关联 MediaFile. Metadata.actors 仍是展示名; 性别写入 Actor 空位.
@@ -34,7 +34,7 @@ index 2cb20215523884a2b15a269e5f6a9d29696d0c2e..b5b38a8db9247909155f26ef6366be0f
              content_type=payload.content_type,
 diff --git a/src/amane/liu1443452494_actor_mapping.py b/src/amane/liu1443452494_actor_mapping.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..46b3b34ebc87a27a5ccfd71330959c64abcde342
+index 0000000000000000000000000000000000000000..34008491a1f7d3b85d34e512b5fddabba1cf9e00
 --- /dev/null
 +++ b/src/amane/liu1443452494_actor_mapping.py
 @@ -0,0 +1,50 @@
@@ -45,7 +45,7 @@ index 0000000000000000000000000000000000000000..46b3b34ebc87a27a5ccfd71330959c64
 +from xml.etree import ElementTree
 +
 +from .crawlers.models import FilmActor
-+from .parsing import split_actor_aliases
++from .parsing import normalize_actor_name, split_actor_aliases
 +
 +
 +def map_actor_names(actors: Sequence[FilmActor], data_dir: Path) -> list[FilmActor]:
@@ -62,13 +62,13 @@ index 0000000000000000000000000000000000000000..46b3b34ebc87a27a5ccfd71330959c64
 +
 +    names: dict[str, str | None] = {}
 +    for entry in root.iter("a"):
-+        standard = entry.get("zh_cn", "").strip()
++        standard = normalize_actor_name(entry.get("zh_cn", ""))
 +        if not standard:
 +            continue
 +        candidates = [entry.get(key, "") for key in ("zh_cn", "zh_tw", "jp")]
 +        candidates.extend(entry.get("keyword", "").split(","))
 +        for candidate in candidates:
-+            name = candidate.strip()
++            name = normalize_actor_name(candidate)
 +            if not name:
 +                continue
 +            if name not in names:

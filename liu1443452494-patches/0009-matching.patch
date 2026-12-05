@@ -1,5 +1,5 @@
 diff --git a/docs/dev/content-routes.md b/docs/dev/content-routes.md
-index 7efb3aaa6ecc2c744cf5db8713155ad2fbd1c944..62f70954debdb0b5a25fa3496420172863a37ffe 100644
+index 11c51fa6adad4aadf260b8662be1fccbc9716f37..3d6f4021102dad0a52c3d96d3317a4d1c384b8e3 100644
 --- a/docs/dev/content-routes.md
 +++ b/docs/dev/content-routes.md
 @@ -31,7 +31,7 @@
@@ -12,7 +12,7 @@ index 7efb3aaa6ecc2c744cf5db8713155ad2fbd1c944..62f70954debdb0b5a25fa34964201728
  **avsox.click** — 日本无码情报站. 同源 AVMOO = 有碼, AVHEAT = 欧美 (`avheat.shop`), 项目只接入 AVSOX. 搜索对有无短横线都能命中, `_` 与 `-` 是两部; 对不上不取首条. **同一 `MMDDYY_NNN` 号在该站并存多个厂牌的作品** (一本道 / カリビアンコムプレミアム 等, 应答的 `from` 字段给出出处), 而检索应答不区分厂牌, 爬虫取第一条精确命中, 因此写进的可能是别的厂牌的同号作品 — 即 #773 的错配来源. 该站对这些厂的 `sampleLarge` 恒空, 预告片只能由官网补.
  
 diff --git a/docs/dev/task-system.md b/docs/dev/task-system.md
-index 00558633670cba38be94785af0aa87257aeab624..edb09f800416b490bfe1377fb8ee36cab4c6fd60 100644
+index dcaa822297fee1ae3d8bbde8c1e8cdb820b1e555..3b85a446124ad71a69201b4ddfdfb7114fd6b3dd 100644
 --- a/docs/dev/task-system.md
 +++ b/docs/dev/task-system.md
 @@ -125,7 +125,7 @@ handler 之间复用的阶段逻辑, 不是一条可跳步的总管线:
@@ -21,11 +21,11 @@ index 00558633670cba38be94785af0aa87257aeab624..edb09f800416b490bfe1377fb8ee36ca
  - **URL 重排契约**: 封面与海报由 `src/amane/media/liu1443452494_image_quality.py::ImagePool` 完整解码后按实际文件字节数降序排列; 海报等大小优先日亚, 其余沿用候选顺序. 预告片命中即停止并前置成功地址, 其余候选保序留待后续重试. 未下载类型与剧照分组不重排; 新图均失败时保留旧图, 图片锁定字段不自动下载.
 -- **高清海报**: `ScrapeHandler` 从来源 `raw` 按 DMM、AVBase、JavBus 顺序选取日文, 再回退其他合格原文, 禁止使用翻译或姓名映射结果. `src/amane/media/liu1443452494_posters.py::PosterResolver.resolve` 经 Tenhow 商品号核实 ASIN 后查询日亚; 标题搜索清除当前番号与末尾演员名, 最多缩短重试一次, 光盘与数字视频均按完整原题和演员核对. 同一地址去重, 同 ASIN 新图片仍参与比较; `raw` 不变.
 +- **高清海报**: `ScrapeHandler` 从 `raw` 按 DMM、AVBase、JavBus 再到其他合格来源选取日文, 禁止使用翻译或映射姓名. `src/amane/media/liu1443452494_posters.py::PosterResolver.resolve` 经 Tenhow 核实 ASIN 后查询日亚; 标题搜索清除当前番号与末尾演员名, 最多缩短一次. 数字版本去除已知版式后须与完整原题全等, 演员和商品身份继续核对. 地址去重, 同 ASIN 新图仍参与排序; `raw` 不变.
- - **裁剪海报**: 有码与无码沿用右侧裁剪比例, 仅当裁剪结果宽高均不减小且至少一项增大时替换下载海报; 失败保留下载结果. 超分就地覆盖, 失败不阻断刮削.
+ - **裁剪海报**: 有码与无码沿用右侧裁剪比例, 仅当裁剪结果宽高均不减小且至少一项增大时替换下载海报; 失败保留下载结果. 裁切判据采用超分前尺寸, 见 [data-model.md](data-model.md) 的 `meta`; 超分就地覆盖, 失败不阻断刮削.
  
  手动裁切复用同一派生通道 (`op=crop`, `args=box:…`), 见 [data-model.md](data-model.md).
 diff --git a/src/amane/crawlers/sites/freejavbt.py b/src/amane/crawlers/sites/freejavbt.py
-index 1471f17166b7f346f0c03127074d9499dceb6d9b..48172886bd3cab530e3d11bfa541fbe10594dab5 100644
+index 125a1eb887788c54a797efd3993e25c03940eb19..f43138689675ad932f4650499ba6d2b4538f6396 100644
 --- a/src/amane/crawlers/sites/freejavbt.py
 +++ b/src/amane/crawlers/sites/freejavbt.py
 @@ -1,12 +1,12 @@
@@ -73,7 +73,7 @@ index 1471f17166b7f346f0c03127074d9499dceb6d9b..48172886bd3cab530e3d11bfa541fbe1
          return None
  
      async def _scrape(self, url: str, options: FetchOptions | None = None) -> MediaMetadata | None:
-@@ -76,6 +90,17 @@ class FreejavbtCrawler(Crawler):
+@@ -81,6 +95,17 @@ class FreejavbtCrawler(Crawler):
          )
  
  

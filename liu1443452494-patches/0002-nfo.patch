@@ -1,5 +1,5 @@
 diff --git a/docs/dev/data-model.md b/docs/dev/data-model.md
-index c50fef893690c6f1bb3ab8e45b495141d3738a8d..096372468e8a8e35b766d369a43a5fe02f15882f 100644
+index 20cbd822ec05a34bc979f68b0bf2ce3297660c1a..1de227ea1c988fbd43edd465723ad25450163a8e 100644
 --- a/docs/dev/data-model.md
 +++ b/docs/dev/data-model.md
 @@ -4,7 +4,7 @@
@@ -12,10 +12,10 @@ index c50fef893690c6f1bb3ab8e45b495141d3738a8d..096372468e8a8e35b766d369a43a5fe0
  实体边界:
  
 diff --git a/src/amane/handlers/file.py b/src/amane/handlers/file.py
-index 852b8976bb1d98faf4b65bc02205a0a9ae3cbf2e..366f35a3bb302c3154a72a810bad00b92aa230bc 100644
+index db7029753588dbb83b594e1910710c7bdca5163f..f1066cea721b7be0075033014b81a5f1f69f75bf 100644
 --- a/src/amane/handlers/file.py
 +++ b/src/amane/handlers/file.py
-@@ -160,7 +160,7 @@ async def execute_file_operations(
+@@ -165,7 +165,7 @@ async def execute_file_operations(
  
      # 写入 NFO.
      if org_result.outcome is PlaceOutcome.PLACED and org_result.dest and write_nfo:
@@ -25,7 +25,7 @@ index 852b8976bb1d98faf4b65bc02205a0a9ae3cbf2e..366f35a3bb302c3154a72a810bad00b9
      # 字幕按模板落到 video_dest 侧.
      subtitle_conflicts: list[SubtitleConflict] = []
 diff --git a/src/amane/media/nfo.py b/src/amane/media/nfo.py
-index ef38f9ab92be1dd14c71b86f180e40aad1b20631..de91f29974638baeb6887110088da520f6026044 100644
+index ba5ea983854cea1ebe3012fe3e9e328c7ada1095..a61cfd58db665cbcd1ab4762247342cc97c9016d 100644
 --- a/src/amane/media/nfo.py
 +++ b/src/amane/media/nfo.py
 @@ -7,12 +7,14 @@ from typing import TYPE_CHECKING
@@ -182,7 +182,7 @@ index 0000000000000000000000000000000000000000..4388787bd99447d3a3d4f02df0c9c62c
 +    root = ElementTree.parse(paths.nfo).getroot()
 +    assert [element.text for element in root.findall("tag")] == ["中文字幕", "破解"]
 diff --git a/tests/media/test_nfo_write.py b/tests/media/test_nfo_write.py
-index d2d5364495da49bb52c1d9b9e26ef64e3068895d..434ee19e7cdd1f21d1b77ae2000a601847399fbb 100644
+index e54fa925e1928c8dcdfd53f834f6746463c45462..67385a6e20bd5e77cc5e707342dfb44f59d76868 100644
 --- a/tests/media/test_nfo_write.py
 +++ b/tests/media/test_nfo_write.py
 @@ -41,7 +41,8 @@ async def test_write_nfo_has_required_fields(tmp_path: Path, metadata: Metadata)
@@ -192,6 +192,6 @@ index d2d5364495da49bb52c1d9b9e26ef64e3068895d..434ee19e7cdd1f21d1b77ae2000a6018
 -    assert "<director>Director Z</director>" in content
 +    assert "<director>" not in content
 +    assert metadata.directors == ["Director Z"]
-     assert "<rating>85.0</rating>" in content
-     # 系列使用规范嵌套: <set><name>…</name></set>
-     assert "<series>Series Y</series>" in content
+     assert "<rating>85.00</rating>" in content
+     # 项目没有影评人评分来源, 不写 <criticrating>.
+     assert "<criticrating>" not in content

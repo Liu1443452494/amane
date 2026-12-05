@@ -1,5 +1,5 @@
 diff --git a/docs/dev/config.md b/docs/dev/config.md
-index 267403cfe7c6afad50d8e31c8195d63bc40e6be5..5b3aa326931c66928180c33c5f09d0a4b3c65b7b 100644
+index b7687e0bb0a584f27a6f201fe4a49fd2545c7284..d4177e53b2c43b12a8e7cb5b44c2d155832d6161 100644
 --- a/docs/dev/config.md
 +++ b/docs/dev/config.md
 @@ -95,13 +95,15 @@ Worker 替换不取消运行中任务: `_rebuild()` 构建新 worker 后旧 work
@@ -21,10 +21,10 @@ index 267403cfe7c6afad50d8e31c8195d63bc40e6be5..5b3aa326931c66928180c33c5f09d0a4
  
  只有 `auto_maintain`: 打开且视觉塔就绪时, 图片变化的条目立即增量重算且视觉塔常驻; 否则只删变动图片的旧向量, 等下次索引重建.
 diff --git a/docs/dev/frontend.md b/docs/dev/frontend.md
-index c7d3011922bc5ca56978e607f4f841def2047f48..cc41648634be79640bebb979687553d425c31c00 100644
+index 4f6da546e46144dcc96fa856b134198840057664..c6cc8fbfc4a8afaeedb3527312ea0ca864400945 100644
 --- a/docs/dev/frontend.md
 +++ b/docs/dev/frontend.md
-@@ -73,6 +73,8 @@ Settings、任务提交、定时创建、metadata 编辑共用 `components/schem
+@@ -79,6 +79,8 @@ Settings、任务提交、定时创建、metadata 编辑共用 `components/schem
  
  媒体库共同目录仅存在于表单: `web/src/components/library/metadata-directory.ts::collapseMetadataDirectory` 按默认模板合并七项路径, `expandMetadataDirectory` 在提交前还原; 剧照文件名独立保存, 不附加目录前缀. 数据库与 API 不保存共同目录; 默认模板缺失时禁止合并显示或忽略前缀提交.
  
@@ -34,7 +34,7 @@ index c7d3011922bc5ca56978e607f4f841def2047f48..cc41648634be79640bebb979687553d4
  
  `/` 的实现边界见 [agent.md](agent.md). 前端四点: 对话经 AG-UI (`@ag-ui/client` + `@assistant-ui/react-ag-ui`), 不经 hey-api 也不经 `/ws`, 且 `@ag-ui/client` 必须停留在 0.0.x —— react-ag-ui 的 peer 依赖为 `^0.0.59`, 1.x 调整了 `Message` 内容部件的类型, 与之不兼容; 请求统一经由 `lib/api-token.ts` 的 `apiFetch` (纯透传, 只把 401 转成登录门); 读 assistant-ui 线程状态的 hook (`useAuiState` / `useAgUi*`) 须在 `AssistantRuntimeProvider` 之内 — 持有 provider 的那个组件读不到, 要另起子组件; 展示只认回放行 — `lib/agent/trace.ts::foldTrace` 的产物直接渲染, 本页发起的回合也跟随 `.../agui/events` (从 `after_seq` 接上, 回合未收尾时重开), 运行时的消息虽同步同一份 fold 但不参与渲染, 因此直播与刷新同形, 决不允许另建一份消息状态.
 diff --git a/docs/dev/observability.md b/docs/dev/observability.md
-index ac5ad978dd604033ac4b718d9566c9807b1497b5..093256b7d2149587e6929885b3250ab965deba50 100644
+index d4522a33c1da817322a7e3cfa1bd8a0e81fb0617..f26f2d8d5dbae638077cabf8dbe439fed12c52ad 100644
 --- a/docs/dev/observability.md
 +++ b/docs/dev/observability.md
 @@ -9,6 +9,8 @@
@@ -47,7 +47,7 @@ index ac5ad978dd604033ac4b718d9566c9807b1497b5..093256b7d2149587e6929885b3250ab9
  
  `observability/logging.py` 把 structlog 同时输出到三处, 另有一条 EventBus `log` event 流转到前端 Logs 页:
 diff --git a/docs/dev/task-system.md b/docs/dev/task-system.md
-index d945e504c997568df28ce3a1fe9a278a9a096a14..88a4b1c9b176a68a39bdd9900664ceae2fac42fc 100644
+index 6247a604c48a88a7c4f59df4cc8755210e8aa23f..31896e41defc463a8ad7a0fb1525655b8e8677a0 100644
 --- a/docs/dev/task-system.md
 +++ b/docs/dev/task-system.md
 @@ -17,6 +17,7 @@
@@ -90,7 +90,7 @@ index d945e504c997568df28ce3a1fe9a278a9a096a14..88a4b1c9b176a68a39bdd9900664ceae
  
  Metadata 是一等公民, CLEANUP **从不**因「无关联 MediaFile」删除 Metadata. 两个独立开关: `remove_missing_files` 删路径在磁盘上不存在的 MediaFile 索引行; `remove_unreferenced_resources` 删不被任何 Metadata / Actor 媒体 URL 字段引用的 Resource. 存活引用从 `poster_urls` / `thumb_urls` / `trailer_urls` / `extrafanart_urls` 与 `Actor.image_urls` 收集, 匹配规则见 [data-model.md](data-model.md) Resource 一节.
 diff --git a/docs/user/media-server.md b/docs/user/media-server.md
-index fafdcf6c814034b612107b92882a6c2493bd6f70..b2be7d79219e22b316649694aa51a702b3320866 100644
+index 369a93603198ab46b5db1e9a235ad3ef182a2f9c..d1fc48ba3afcc3e8856507d8ed0ba200abaf41d0 100644
 --- a/docs/user/media-server.md
 +++ b/docs/user/media-server.md
 @@ -43,6 +43,21 @@ Amane 与 Emby / Jellyfin 分工互补: 媒体服务器管理视频文件, 负
@@ -211,7 +211,7 @@ index 0000000000000000000000000000000000000000..0a25ce96505cd4948bfe9022dc7e7bdc
 +    assert task.id is not None
 +    return EmbyActorTaskResponse(task_id=task.id)
 diff --git a/src/amane/app/runtime.py b/src/amane/app/runtime.py
-index 8ac9c7abc354f442b2bcd16fff3a8919f8df0469..9f89d08ba8a6bb893c6d1488b6c92dbbe8dc8af0 100644
+index 58f064b881789a4a0e6e442c2980b915859d8114..576a8cb3c876759f33548d2465245d81a1d79638 100644
 --- a/src/amane/app/runtime.py
 +++ b/src/amane/app/runtime.py
 @@ -34,6 +34,7 @@ from ..handlers import (
@@ -222,7 +222,7 @@ index 8ac9c7abc354f442b2bcd16fff3a8919f8df0469..9f89d08ba8a6bb893c6d1488b6c92dbb
  from ..library import InventoryStore
  from ..llm import TranslationCache, TranslationCoalescer, build_translator
  from ..media.watermarks import user_watermark_dir
-@@ -585,6 +586,9 @@ def build_handlers(
+@@ -587,6 +588,9 @@ def build_handlers(
          ),
          TaskType.ACTOR_SCRAPE: ActorScrapeHandler(repo, factory, resource_store, hot, web_client),
          TaskType.ACTOR_PUSH: ActorPushHandler(repo, resource_store, hot),
@@ -245,7 +245,7 @@ index ccbb8edd01009ae8f1103be56b3ff4f20d62eb67..1ede52505fb5e2364fc784763e1aadba
 +        """独立演员任务不传数据目录，来源实例与 gFriends 索引仅保留在当次任务内存中。"""
 +        return CrawlerFactory(self._http, self._site_configs, gfriends_repo=self._gfriends_repo)
 diff --git a/src/amane/db/models.py b/src/amane/db/models.py
-index c8a5e9ca15a612a11742947c1e9af75ed15fd25b..0c24e1644ef98cdc33de615a7bb6766381734ede 100644
+index 3fe5cd3a4b4887f2d06d8272c02c9aba90734a11..c8fb3aa105579b9148cdbdeffe2ee77be17f1538 100644
 --- a/src/amane/db/models.py
 +++ b/src/amane/db/models.py
 @@ -47,6 +47,7 @@ class TaskType(StrEnum):
@@ -793,7 +793,7 @@ index 0000000000000000000000000000000000000000..e1a3b83a6a9fc4443531db0a36d74949
 +        """错误记录仅保留状态信息，不包含可能携带人物资料的响应正文。"""
 +        MediaServerClient._raise_for_status(status, "")
 diff --git a/src/amane/observability/redact.py b/src/amane/observability/redact.py
-index 8b28994d35f9d7e97a99e6bee9c8a7dd3eb331f4..0ec7564826e033f4ac33a3537b53e42d3c002071 100644
+index 5151bd450c44e1f3abf343306f80b2e9e430c059..2f3b25623c5146aca0a613566b2160e10a8c97f7 100644
 --- a/src/amane/observability/redact.py
 +++ b/src/amane/observability/redact.py
 @@ -16,6 +16,9 @@ _SCRAPE_HOT_KEYS: tuple[str, ...] = ("scraping", "network", "llm", "r18", "plugi
@@ -2079,12 +2079,12 @@ index 2e62a6ec7e037fe21eec1ea1500cfbf0d7acc90f..d8f7c49b7b91b6c72c10230cca69ed3a
    const { t } = useTranslation("tasks");
    return (
 diff --git a/web/src/i18n/locales/en/settings.json b/web/src/i18n/locales/en/settings.json
-index 8c570565bf62a96bc6e880da08deeab599203f6f..3f506f79284ab5938896343f2eee4afaeef2a687 100644
+index dedf1f348619af7a021d5b6b8c4e67dc51d5c01a..d4e354deb366ef2498817a7d7728a48f50a89bee 100644
 --- a/web/src/i18n/locales/en/settings.json
 +++ b/web/src/i18n/locales/en/settings.json
-@@ -14,6 +14,23 @@
-     "watermark": "Watermark",
-     "semantic": "Semantic Search"
+@@ -18,6 +18,23 @@
+   "sections": {
+     "feature_tags": "Some features (such as favoriting movies and actors) are built on user tags; pick the tag they use here. Renaming only affects future marks — the existing tag and already marked entries stay unchanged"
    },
 +  "embyActors": {
 +    "title": "刮削 Emby 媒体库演员",
@@ -2141,12 +2141,12 @@ index 7173166ebac6f7e29f46c20d6d98373cb1ab03ca..166a2d3b36fc6498b1ddcdab0f39821c
      "cleanup": {
        "remove_missing_files": {
 diff --git a/web/src/i18n/locales/zh-CN/settings.json b/web/src/i18n/locales/zh-CN/settings.json
-index b44f378b1ed283cb3a834548d0049837509a129c..258fba01e9eb963b2373930bff9376083d1b9559 100644
+index 6b41fd8eef6df0decc92f28e3568e3a03afa03e9..b80d5aa5f6c4bd79cf04d0c154b6b5dd2f947653 100644
 --- a/web/src/i18n/locales/zh-CN/settings.json
 +++ b/web/src/i18n/locales/zh-CN/settings.json
-@@ -14,6 +14,23 @@
-     "watermark": "水印",
-     "semantic": "语义检索"
+@@ -18,6 +18,23 @@
+   "sections": {
+     "feature_tags": "某些功能 (如影片与演员收藏) 以用户标签实现, 可在此指定所用标签. 改名只影响后续标记, 既有标签与已标记的条目保持不变"
    },
 +  "embyActors": {
 +    "title": "刮削 Emby 媒体库演员",
@@ -2203,10 +2203,10 @@ index 58beadcf43574b50858e73f526c859abadd7f21a..91214757a73df193ea4823fe0b49b943
      "cleanup": {
        "remove_missing_files": {
 diff --git a/web/src/lib/exhaustive-maps.ts b/web/src/lib/exhaustive-maps.ts
-index ad10f22412ea4030f99096873feefc6fe4293d83..b40b4f72bb417ee48452a13107f5d078f789990a 100644
+index 3bc3a3290923a724bf923782cfe54528c7b64fd1..f3883a1b0273556b12b9e63b5a6a2a7ef62d4acd 100644
 --- a/web/src/lib/exhaustive-maps.ts
 +++ b/web/src/lib/exhaustive-maps.ts
-@@ -104,6 +104,7 @@ export const TASK_TYPES = exhaustiveTuple<TaskType>()(
+@@ -105,6 +105,7 @@ export const TASK_TYPES = exhaustiveTuple<TaskType>()(
    "semantic_index",
    "semantic_benchmark",
    "actor_push",
@@ -2227,7 +2227,7 @@ index 3051dd874e33d02efdedc9014418ae17b63b3bc3..b3bf569b42cd27b63554a7a42cc732f7
  
  const EMPTY_CHILD_STATUS: Required<TaskChildStatusCounts> = {
 diff --git a/web/src/routes/settings.tsx b/web/src/routes/settings.tsx
-index a523b06635fe1365a2d3bf588406e497767daa4e..30e76b7c5ce9738c8d3794aaf19c5cac7e230158 100644
+index 2a765b9c20700dd6ce857302675a79ad6e0ddefe..8c74ddcf4156a2cb9e0c72e2902f255ba24ac7dd 100644
 --- a/web/src/routes/settings.tsx
 +++ b/web/src/routes/settings.tsx
 @@ -16,6 +16,7 @@ import { createFileRoute } from "@tanstack/react-router";
@@ -2238,7 +2238,7 @@ index a523b06635fe1365a2d3bf588406e497767daa4e..30e76b7c5ce9738c8d3794aaf19c5cac
  import { isHidden, resolveSchema } from "@/components/schema-form/schema";
  import { SchemaForm } from "@/components/schema-form/schema-form";
  import { useConfig, useConfigSchema, useUpdateConfig } from "@/hooks/use-config";
-@@ -127,6 +128,17 @@ function SettingsPage() {
+@@ -132,6 +133,17 @@ function SettingsPage() {
                      actionsPlacement="affix"
                      onSave={(patch) => saveMutation.mutate({ body: { [key]: patch } })}
                      saving={saveMutation.isPending}
