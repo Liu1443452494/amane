@@ -826,7 +826,7 @@ index 0000000000000000000000000000000000000000..9d592f91c57f1f44205caaa4f673333b
 +class LogEvent(BaseModel):
 +    model_config = ConfigDict(extra="allow")
 +    # Pydantic 要求以非空字典标注额外字段，所有值仍经 JsonValue 校验。
-+    __pydantic_extra__: dict[str, JsonValue] = Field(init=False)  # ty: ignore[invalid-mutable-override]
++    __pydantic_extra__: dict[str, JsonValue] = Field(init=False)  # ty: ignore[incompatible-mutable-override]
 +
 +    event: str
 +    timestamp: datetime | None = None
